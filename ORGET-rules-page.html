@@ -1,0 +1,1215 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ORGET Firebase রুলস</title>
+<meta name="claude:search" content="অরগেট এন্টারপ্রাইজ অ্যাপের Firebase Firestore রুলস কপি করার পেজ। একটি বাটনে পুরো রুলস কপি করা যায়। অন্য নাম: ফায়ারস্টোর রুলস, সিকিউরিটি রুলস।">
+<style>
+:root { --bg:#f6f7f8; --fg:#1d2326; --mut:#5b6670; --ac:#0f766e; --line:#d8dee3; --code:#ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#101416; --fg:#e8eef1; --mut:#9aa7b0; --ac:#5eead4; --line:#2a3439; --code:#171d20; color-scheme: dark } }
+:root[data-theme="dark"] { --bg:#101416; --fg:#e8eef1; --mut:#9aa7b0; --ac:#5eead4; --line:#2a3439; --code:#171d20; color-scheme: dark }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, "Noto Sans Bengali", sans-serif; }
+main { padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 760px; margin: 0 auto; }
+h1 { font-size: 18px; margin: 0 0 6px; }
+p { margin: 6px 0; color: var(--mut); }
+.bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+button { font: inherit; border: 0; border-radius: 10px; padding: 11px 16px; background: var(--ac); color: #fff; font-weight: 600; cursor: pointer; }
+button.g { background: transparent; color: var(--ac); border: 1px solid var(--ac); }
+#msg { font-size: 13px; color: var(--ac); min-height: 1.4em; }
+pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; max-height: 70vh; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
+</style>
+</head>
+<body>
+<main>
+<h1>ORGET Firebase রুলস</h1>
+<p>নিচের বোতামে চাপলে পুরো রুলস কপি হবে। কপি না হলে লেখাটি সিলেক্ট করে কপি করুন। এটি সর্বশেষ রুলস, ক্রেডিট সহ।</p>
+<div class="bar">
+  <button id="cp">রুলস কপি করুন</button>
+  <button class="g" id="sel">সব সিলেক্ট করুন</button>
+</div>
+<div id="msg"></div>
+<pre id="rules" tabindex="0">rules_version = &#x27;2&#x27;;
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasU() { return signedIn() &amp;&amp; exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function U() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isOwner() { return hasU() &amp;&amp; U().role == &#x27;owner&#x27;; }
+    function isOff() { return hasU() &amp;&amp; U().role == &#x27;officer&#x27;; }
+    function isMgr() { return hasU() &amp;&amp; U().role == &#x27;manager&#x27;; }
+    function isUni() { return hasU() &amp;&amp; U().role == &#x27;universe&#x27;; }
+    function isUOff() { return hasU() &amp;&amp; U().role == &#x27;uofficer&#x27; &amp;&amp; U().get(&#x27;active&#x27;, false) == true; }
+    function dhkPlus(n) {
+      let t = request.time + duration.time(6, 0, 0, 0) + duration.value(n, &#x27;d&#x27;);
+      return string(t.year()) + &#x27;-&#x27; + (t.month() &lt; 10 ? &#x27;0&#x27; : &#x27;&#x27;) + string(t.month()) + &#x27;-&#x27; + (t.day() &lt; 10 ? &#x27;0&#x27; : &#x27;&#x27;) + string(t.day());
+    }
+    function pm(k, d) { return U().get(&#x27;pm&#x27;, {}).get(k, d); }
+    function isCus() { return hasU() &amp;&amp; U().role == &#x27;customer&#x27;; }
+    function sid() { return U().sid; }
+    function cMg(cid) { return get(/databases/$(database)/documents/customers/$(cid)).data.get(&#x27;mg&#x27;, &#x27;&#x27;); }
+    function cOff(cid) { return get(/databases/$(database)/documents/customers/$(cid)).data.officerId; }
+    function gid(cid) { return /databases/$(database)/documents/grants/$(sid() + &#x27;_&#x27; + cid); }
+    function granted(cid) { return isOff() &amp;&amp; exists(gid(cid)) &amp;&amp; get(gid(cid)).data.until &gt; request.time.toMillis(); }
+    function appOnly(k) {
+      return !(k in request.resource.data.diff(resource.data).affectedKeys())
+             || (request.resource.data[k].size() == resource.data.get(k, []).size() + 1
+                 &amp;&amp; request.resource.data[k][0:resource.data.get(k, []).size()] == resource.data.get(k, [])
+                 &amp;&amp; request.resource.data[k][request.resource.data[k].size() - 1].by == sid());
+    }
+    function appOnlyG(k) {
+      return !(k in request.resource.data.diff(resource.data).affectedKeys())
+             || (request.resource.data[k].size() == resource.data.get(k, []).size() + 1
+                 &amp;&amp; request.resource.data[k].hasAll(resource.data.get(k, []))
+                 &amp;&amp; request.resource.data[k][request.resource.data[k].size() - 1].by == sid());
+    }
+    function mine() { return (isOff() &amp;&amp; resource.data.officerId == sid()) || (isMgr() &amp;&amp; resource.data.mg == sid()); }
+    function blankOr(k) { return !(k in request.resource.data.diff(resource.data).affectedKeys()) || resource.data.get(k, &#x27;&#x27;) == &#x27;&#x27;; }
+    function onlyKeys(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    match /users/{id} {
+      allow get: if signedIn() &amp;&amp; (request.auth.uid == id || isOwner());
+      allow list: if isOwner();
+      allow create: if isUni() &amp;&amp; request.resource.data.role == &#x27;uofficer&#x27;
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;, &#x27;name&#x27;, &#x27;loginId&#x27;, &#x27;active&#x27;])
+                    &amp;&amp; request.resource.data.active == true;
+      allow update: if isUni() &amp;&amp; resource.data.role == &#x27;uofficer&#x27; &amp;&amp; request.resource.data.role == &#x27;uofficer&#x27;
+                    &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;name&#x27;, &#x27;active&#x27;]);
+      allow delete: if isUni() &amp;&amp; resource.data.role == &#x27;uofficer&#x27;;
+      allow create: if isOwner() &amp;&amp; !(request.resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;, &#x27;owner&#x27;]);
+      allow create: if isOff() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;, &#x27;name&#x27;, &#x27;loginId&#x27;, &#x27;cid&#x27;])
+                    &amp;&amp; cOff(request.resource.data.cid) == sid();
+      allow create: if isMgr() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;, &#x27;name&#x27;, &#x27;loginId&#x27;, &#x27;cid&#x27;])
+                    &amp;&amp; cMg(request.resource.data.cid) == sid();
+      allow update: if isOwner() &amp;&amp; request.resource.data.role == resource.data.role &amp;&amp; !(resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]);
+      allow delete: if (isOwner() &amp;&amp; !(resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]))
+                    || (isOff() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; cOff(resource.data.cid) == sid())
+                    || (isMgr() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; cMg(resource.data.cid) == sid());
+    }
+    /* প্লেসমেন্ট: প্রতি ইউজারের নিচে সর্বোচ্চ ৩টি ঘর। নতুন ইউজার শুধু খালি ঘরে নিজের আইডি বসাতে পারবে, আর কিছু বদলাতে পারবে না */
+    match /place/{pid} {
+      allow read: if true;
+      allow create: if isOwner()
+        || (signedIn() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;s&#x27;, &#x27;at&#x27;]) &amp;&amp; request.resource.data.at == request.time
+            &amp;&amp; request.resource.data.s.size() == 3
+            &amp;&amp; ((request.resource.data.s[0] == request.auth.uid &amp;&amp; request.resource.data.s[1] == null &amp;&amp; request.resource.data.s[2] == null)
+             || (request.resource.data.s[0] == null &amp;&amp; request.resource.data.s[1] == request.auth.uid &amp;&amp; request.resource.data.s[2] == null)
+             || (request.resource.data.s[0] == null &amp;&amp; request.resource.data.s[1] == null &amp;&amp; request.resource.data.s[2] == request.auth.uid)));
+      allow update: if isOwner()
+        || (signedIn() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;s&#x27;, &#x27;at&#x27;]) &amp;&amp; request.resource.data.at == request.time
+            &amp;&amp; request.resource.data.s.size() == 3
+            &amp;&amp; (request.resource.data.s[0] == resource.data.s[0] || (resource.data.s[0] == null &amp;&amp; request.resource.data.s[0] == request.auth.uid))
+            &amp;&amp; (request.resource.data.s[1] == resource.data.s[1] || (resource.data.s[1] == null &amp;&amp; request.resource.data.s[1] == request.auth.uid))
+            &amp;&amp; (request.resource.data.s[2] == resource.data.s[2] || (resource.data.s[2] == null &amp;&amp; request.resource.data.s[2] == request.auth.uid))
+            &amp;&amp; !(request.resource.data.s[0] != resource.data.s[0] &amp;&amp; request.resource.data.s[1] != resource.data.s[1])
+            &amp;&amp; !(request.resource.data.s[0] != resource.data.s[0] &amp;&amp; request.resource.data.s[2] != resource.data.s[2])
+            &amp;&amp; !(request.resource.data.s[1] != resource.data.s[1] &amp;&amp; request.resource.data.s[2] != resource.data.s[2]));
+      allow delete: if isOwner();
+    }
+    /* রেফার নাম তালিকা: শুধু নাম, ধরন ও আইডি; ছবি, NID, ঠিকানা বা মোবাইল নেই */
+    match /refpub/{rid} {
+      allow get: if true;
+      allow create: if (signedIn() &amp;&amp; request.resource.data.t == &#x27;random&#x27; &amp;&amp; request.resource.data.uid == request.auth.uid
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;nm&#x27;, &#x27;t&#x27;, &#x27;uid&#x27;, &#x27;at&#x27;]) &amp;&amp; request.resource.data.nm is string &amp;&amp; request.resource.data.nm.size() &lt;= 120
+          &amp;&amp; request.resource.data.at == request.time)
+        || ((isOwner() || isOff() || isMgr()) &amp;&amp; request.resource.data.t == &#x27;customer&#x27;
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;nm&#x27;, &#x27;t&#x27;, &#x27;at&#x27;]) &amp;&amp; request.resource.data.nm is string &amp;&amp; request.resource.data.nm.size() &lt;= 120
+          &amp;&amp; request.resource.data.at == request.time);
+      allow update: if (isOwner() || isOff() || isMgr()) &amp;&amp; resource.data.t == &#x27;customer&#x27; &amp;&amp; request.resource.data.t == &#x27;customer&#x27;
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;nm&#x27;, &#x27;t&#x27;, &#x27;at&#x27;]) &amp;&amp; request.resource.data.nm is string &amp;&amp; request.resource.data.nm.size() &lt;= 120
+          &amp;&amp; request.resource.data.at == request.time;
+      allow delete: if (isOwner() || isOff() || isMgr()) &amp;&amp; resource.data.t == &#x27;customer&#x27;;
+    }
+
+    match /loginIndex/{id} {
+      allow get: if true;
+      allow create: if isUni() &amp;&amp; request.resource.data.role == &#x27;universe&#x27;;
+      allow create: if isUni() &amp;&amp; request.resource.data.role == &#x27;uofficer&#x27;
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;v&#x27;, &#x27;role&#x27;]);
+      allow update: if isUni() &amp;&amp; resource.data.role == &#x27;uofficer&#x27; &amp;&amp; request.resource.data.role == &#x27;uofficer&#x27;
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;v&#x27;, &#x27;role&#x27;]);
+      allow create: if (isOwner() &amp;&amp; !(request.resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;, &#x27;owner&#x27;]))
+                    || (isOff() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                        &amp;&amp; getAfter(/databases/$(database)/documents/customers/$(request.resource.data.cid)).data.officerId == sid())
+                    || (isMgr() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                        &amp;&amp; getAfter(/databases/$(database)/documents/customers/$(request.resource.data.cid)).data.get(&#x27;mg&#x27;, &#x27;&#x27;) == sid());
+      allow update: if (isOwner() &amp;&amp; request.resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) == resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) &amp;&amp; !(resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]))
+                    || (isOff() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                        &amp;&amp; cOff(resource.data.cid) == sid() &amp;&amp; onlyKeys([&#x27;v&#x27;, &#x27;uid&#x27;]))
+                    || (isMgr() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                        &amp;&amp; cMg(resource.data.cid) == sid() &amp;&amp; onlyKeys([&#x27;v&#x27;, &#x27;uid&#x27;]));
+      allow delete: if isOwner();
+    }
+    match /rdm/{id} {
+      allow read, delete: if isOwner();
+      allow create: if hasU() &amp;&amp; id == request.resource.data.d + &#x27;_&#x27; + request.auth.uid
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;d&#x27;, &#x27;n&#x27;, &#x27;w&#x27;, &#x27;nm&#x27;, &#x27;r&#x27;])
+                    &amp;&amp; request.resource.data.n is int &amp;&amp; request.resource.data.w is int
+                    &amp;&amp; request.resource.data.n &gt;= 0 &amp;&amp; request.resource.data.w &gt;= 0
+                    &amp;&amp; request.resource.data.r == U().role;
+      allow update: if hasU() &amp;&amp; id.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}_&#x27; + request.auth.uid + &#x27;$&#x27;)
+                    &amp;&amp; onlyKeys([&#x27;n&#x27;, &#x27;w&#x27;, &#x27;nm&#x27;])
+                    &amp;&amp; request.resource.data.n &gt;= resource.data.n &amp;&amp; request.resource.data.w &gt;= resource.data.w;
+    }
+    function dhk() {
+      let t = request.time + duration.time(6, 0, 0, 0);
+      return string(t.year()) + &#x27;-&#x27; + (t.month() &lt; 10 ? &#x27;0&#x27; : &#x27;&#x27;) + string(t.month()) + &#x27;-&#x27; + (t.day() &lt; 10 ? &#x27;0&#x27; : &#x27;&#x27;) + string(t.day());
+    }
+    function nearOffice() {
+      let c = get(/databases/$(database)/documents/attcfg/main).data;
+      return c.get(&#x27;la&#x27;, null) == null
+             || (request.resource.data.get(&#x27;la&#x27;, null) is number &amp;&amp; request.resource.data.get(&#x27;lo&#x27;, null) is number
+                 &amp;&amp; math.abs(request.resource.data.la - c.la) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0
+                 &amp;&amp; math.abs(request.resource.data.lo - c.lo) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0);
+    }
+    match /sdocs/{id} { allow read, write: if isOwner(); }
+    match /attkey/{d} { allow read, write: if isOwner(); }
+    match /attcfg/{d} {
+      allow read: if isOwner() || isOff() || isMgr();
+      allow write: if isOwner();
+    }
+    function nearAt(x, y) {
+      let c = get(/databases/$(database)/documents/attcfg/main).data;
+      return c.get(&#x27;la&#x27;, null) == null
+             || (x is number &amp;&amp; y is number &amp;&amp; math.abs(x - c.la) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0 &amp;&amp; math.abs(y - c.lo) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0);
+    }
+    function attStep() {
+      let r = request.resource.data; let o = resource.data; let ch = r.diff(o).affectedKeys(); let K = get(/databases/$(database)/documents/attkey/main).data.k;
+      return ch.size() == 1 &amp;&amp; request.time.toMillis() - o.at.toMillis() &lt; 72000000
+             &amp;&amp; ((ch.hasOnly([&#x27;lu&#x27;]) &amp;&amp; !(&#x27;lu&#x27; in o) &amp;&amp; !(&#x27;lb&#x27; in o) &amp;&amp; !(&#x27;ot&#x27; in o) &amp;&amp; r.lu.at == request.time &amp;&amp; r.lu.get(&#x27;k&#x27;, &#x27;&#x27;) == K &amp;&amp; nearAt(r.lu.get(&#x27;la&#x27;, null), r.lu.get(&#x27;lo&#x27;, null)))
+              || (ch.hasOnly([&#x27;lb&#x27;]) &amp;&amp; (&#x27;lu&#x27; in o) &amp;&amp; !(&#x27;lb&#x27; in o) &amp;&amp; !(&#x27;ot&#x27; in o) &amp;&amp; r.lb.at == request.time &amp;&amp; r.lb.get(&#x27;k&#x27;, &#x27;&#x27;) == K &amp;&amp; nearAt(r.lb.get(&#x27;la&#x27;, null), r.lb.get(&#x27;lo&#x27;, null)))
+              || (ch.hasOnly([&#x27;ot&#x27;]) &amp;&amp; !(&#x27;ot&#x27; in o) &amp;&amp; (request.time.hours &gt;= 7 &amp;&amp; request.time.hours &lt;= 17) &amp;&amp; r.ot.at == request.time &amp;&amp; r.ot.get(&#x27;k&#x27;, &#x27;&#x27;) == K &amp;&amp; nearAt(r.ot.get(&#x27;la&#x27;, null), r.ot.get(&#x27;lo&#x27;, null))));
+    }
+    match /att/{id} {
+      allow get: if isOwner() || (isOff() &amp;&amp; id.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}_&#x27; + sid() + &#x27;$&#x27;)) || (isMgr() &amp;&amp; pm(&#x27;matt&#x27;, true) &amp;&amp; resource.data.mg == sid());
+      allow list: if isOwner() || (isOff() &amp;&amp; resource.data.sid == sid()) || (isMgr() &amp;&amp; pm(&#x27;matt&#x27;, true) &amp;&amp; resource.data.mg == sid());
+      allow create: if isOwner()
+                    || (isOff() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;sid&#x27;, &#x27;nm&#x27;, &#x27;d&#x27;, &#x27;at&#x27;, &#x27;k&#x27;, &#x27;st&#x27;, &#x27;la&#x27;, &#x27;lo&#x27;, &#x27;ac&#x27;, &#x27;ds&#x27;, &#x27;mg&#x27;])
+                        &amp;&amp; nearOffice()
+                        &amp;&amp; request.resource.data.sid == sid()
+                        &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                        &amp;&amp; request.resource.data.at == request.time
+                        &amp;&amp; request.resource.data.d == dhk()
+                        &amp;&amp; id == dhk() + &#x27;_&#x27; + sid()
+                        &amp;&amp; request.resource.data.k == get(/databases/$(database)/documents/attkey/main).data.k);
+      allow update: if isOwner() || (isOff() &amp;&amp; id == dhk() + &#x27;_&#x27; + sid() &amp;&amp; resource.data.sid == sid() &amp;&amp; resource.data.st == &#x27;p&#x27; &amp;&amp; attStep());
+      allow delete: if isOwner();
+    }
+    match /custlock/{id} {
+      allow get: if true;
+      allow create: if request.auth != null || (request.resource.data.f == 1 &amp;&amp; request.resource.data.s == 0 &amp;&amp; request.resource.data.u == 0 &amp;&amp; request.resource.data.p == false);
+      allow update: if request.auth != null || (
+                      ((request.resource.data.u == 0 &amp;&amp; resource.data.u &lt;= request.time.toMillis() &amp;&amp; request.resource.data.f == resource.data.f + 1 &amp;&amp; request.resource.data.s == resource.data.s)
+                       || (request.resource.data.f == 0 &amp;&amp; request.resource.data.s == 1 &amp;&amp; request.resource.data.u &gt; request.time.toMillis() &amp;&amp; resource.data.s == 0))
+                      &amp;&amp; (resource.data.p == false || request.resource.data.p == true));
+      allow delete: if isOwner();
+    }
+    match /meta/setup { allow get: if true; }
+    match /meta/notice { allow read: if signedIn(); }
+    match /meta/branches { allow get: if true; }
+    match /meta/universe {
+      allow get: if true;
+      allow create: if isUni() &amp;&amp; !exists(/databases/$(database)/documents/meta/universe);
+      allow update: if isUni() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;logo&#x27;])
+                    &amp;&amp; request.resource.data.logo is string &amp;&amp; request.resource.data.logo.size() &lt; 200000;
+    }
+    match /meta/sv { allow read: if hasU() &amp;&amp; !isCus(); }
+    match /meta/{d} { allow read, write: if isOwner() &amp;&amp; d != &#x27;universe&#x27;; }
+    match /shops/{code} {
+      allow get: if true;
+      allow list: if isUni();
+      allow create, update: if isUni();
+      allow create: if isOwner() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;code&#x27;, &#x27;name&#x27;, &#x27;active&#x27;, &#x27;until&#x27;, &#x27;test&#x27;, &#x27;lb&#x27;, &#x27;parent&#x27;, &#x27;by&#x27;, &#x27;at&#x27;])
+                    &amp;&amp; request.resource.data.code == code &amp;&amp; code.matches(&#x27;[a-z][a-z0-9]{1,9}&#x27;) &amp;&amp; !(code in [&#x27;tech&#x27;, &#x27;orget&#x27;, &#x27;index&#x27;, &#x27;404&#x27;, &#x27;admin&#x27;, &#x27;assets&#x27;, &#x27;universe&#x27;, &#x27;shop&#x27;, &#x27;shops&#x27;, &#x27;api&#x27;, &#x27;static&#x27;, &#x27;sw&#x27;, &#x27;logo&#x27;])
+                    &amp;&amp; request.resource.data.parent == &#x27;main&#x27; &amp;&amp; request.resource.data.active == true &amp;&amp; request.resource.data.until == &#x27;&#x27; &amp;&amp; request.resource.data.test == false
+                    &amp;&amp; request.resource.data.lb is int &amp;&amp; request.resource.data.lb &gt;= 200001 &amp;&amp; request.resource.data.lb % 100000 == 1
+                    &amp;&amp; request.resource.data.name is string &amp;&amp; request.resource.data.name.size() &gt; 0 &amp;&amp; request.resource.data.name.size() &lt;= 40;
+      allow delete: if isUni() &amp;&amp; resource.data.get(&#x27;test&#x27;, false) == true &amp;&amp; resource.data.get(&#x27;until&#x27;, &#x27;&#x27;) != &#x27;&#x27; &amp;&amp; resource.data.until &lt; dhk();
+      allow list: if isUOff() &amp;&amp; resource.data.by == U().loginId;
+      allow create: if isUOff() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;code&#x27;, &#x27;name&#x27;, &#x27;active&#x27;, &#x27;until&#x27;, &#x27;at&#x27;, &#x27;by&#x27;, &#x27;test&#x27;])
+                    &amp;&amp; request.resource.data.code == code &amp;&amp; request.resource.data.by == U().loginId
+                    &amp;&amp; request.resource.data.active == true &amp;&amp; request.resource.data.test == true
+                    &amp;&amp; request.resource.data.name is string &amp;&amp; request.resource.data.name.size() &gt; 0 &amp;&amp; request.resource.data.name.size() &lt;= 40
+                    &amp;&amp; code.matches(&#x27;[a-z][a-z0-9]{1,9}&#x27;)
+                    &amp;&amp; !(code in [&#x27;tech&#x27;, &#x27;orget&#x27;, &#x27;index&#x27;, &#x27;404&#x27;, &#x27;admin&#x27;, &#x27;assets&#x27;, &#x27;universe&#x27;, &#x27;shop&#x27;, &#x27;shops&#x27;, &#x27;api&#x27;, &#x27;static&#x27;, &#x27;sw&#x27;, &#x27;logo&#x27;])
+                    &amp;&amp; request.resource.data.until is string &amp;&amp; request.resource.data.until &gt;= dhk() &amp;&amp; request.resource.data.until &lt;= dhkPlus(31);
+
+      /* ---- শোরুমের নিজের ডাটা (shops/কোড/...) — মূল নিয়মের কপি, নাম আলাদা ---- */
+      function h_open() { let s = get(/databases/$(database)/documents/shops/$(code)).data; return s.get(&#x27;active&#x27;, true) == true &amp;&amp; (s.get(&#x27;until&#x27;, &#x27;&#x27;) == &#x27;&#x27; || s.get(&#x27;until&#x27;, &#x27;&#x27;) &gt;= h_dhk()); }
+      function h_uni() { return request.auth != null &amp;&amp; exists(/databases/$(database)/documents/users/$(request.auth.uid)) &amp;&amp; get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == &#x27;universe&#x27;; }
+      match /{col}/{docid} { allow read: if h_uni(); }
+      match /users/{id} { allow create, update, delete: if h_uni(); }
+      match /loginIndex/{id} { allow create, update, delete: if h_uni(); }
+      match /meta/setup { allow create, update: if h_uni(); }
+      function h_test() { return get(/databases/$(database)/documents/shops/$(code)).data.get(&#x27;test&#x27;, false) == true; }
+      function h_lim() { return !h_test() || request.resource.data.role == &#x27;owner&#x27; || getAfter(/databases/$(database)/documents/shops/$(code)/meta/acct).data.n &lt;= 10; }
+      function h_uoff() { return request.auth != null &amp;&amp; exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        &amp;&amp; get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == &#x27;uofficer&#x27;
+        &amp;&amp; get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
+        &amp;&amp; get(/databases/$(database)/documents/shops/$(code)).data.get(&#x27;by&#x27;, &#x27;&#x27;) == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.loginId
+        &amp;&amp; !exists(/databases/$(database)/documents/shops/$(code)/meta/setup); }
+      match /users/{id} { allow create: if h_uoff() &amp;&amp; request.resource.data.role == &#x27;owner&#x27; &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;, &#x27;name&#x27;, &#x27;loginId&#x27;]); }
+      match /loginIndex/{id} { allow create: if h_uoff() &amp;&amp; request.resource.data.role == &#x27;owner&#x27; &amp;&amp; request.resource.data.keys().hasOnly([&#x27;v&#x27;, &#x27;role&#x27;]); }
+      match /meta/setup { allow create: if h_uoff() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;done&#x27;]); }
+      function h_expired() { let s = get(/databases/$(database)/documents/shops/$(code)).data; return s.get(&#x27;until&#x27;, &#x27;&#x27;) != &#x27;&#x27; &amp;&amp; s.get(&#x27;until&#x27;, &#x27;&#x27;) &lt; h_dhk(); }
+      match /{col}/{docid} { allow delete: if h_uni() &amp;&amp; h_test() &amp;&amp; h_expired(); }
+      match /meta/acct {
+        allow read: if request.auth != null;
+        allow create: if (h_uni() || h_uoff()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;n&#x27;]) &amp;&amp; request.resource.data.n == 0;
+        allow create, update: if h_open() &amp;&amp; h_test() &amp;&amp; (h_isOwner() || h_isOff() || h_isMgr()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;n&#x27;]) &amp;&amp; request.resource.data.n is int &amp;&amp; request.resource.data.n &gt;= 0 &amp;&amp; request.resource.data.n &lt;= 10;
+      }
+
+      function h_signedIn() { return request.auth != null; }
+      function h_hasU() { return h_signedIn() &amp;&amp; exists(/databases/$(database)/documents/shops/$(code)/users/$(request.auth.uid)); }
+      function h_U() { return get(/databases/$(database)/documents/shops/$(code)/users/$(request.auth.uid)).data; }
+      function h_mainOwner() { return isOwner() &amp;&amp; exists(/databases/$(database)/documents/meta/branches) &amp;&amp; get(/databases/$(database)/documents/meta/branches).data.get(&#x27;list&#x27;, []).hasAny([code]); }
+      function h_isOwner() { return (h_hasU() &amp;&amp; h_U().role == &#x27;owner&#x27;) || h_mainOwner(); }
+      function h_isOff() { return h_hasU() &amp;&amp; h_U().role == &#x27;officer&#x27;; }
+      function h_isMgr() { return h_hasU() &amp;&amp; h_U().role == &#x27;manager&#x27;; }
+      function h_pm(k, d) { return h_U().get(&#x27;pm&#x27;, {}).get(k, d); }
+      function h_isCus() { return h_hasU() &amp;&amp; h_U().role == &#x27;customer&#x27;; }
+      function h_sid() { return h_U().sid; }
+      function h_cMg(cid) { return get(/databases/$(database)/documents/shops/$(code)/customers/$(cid)).data.get(&#x27;mg&#x27;, &#x27;&#x27;); }
+      function h_cOff(cid) { return get(/databases/$(database)/documents/shops/$(code)/customers/$(cid)).data.officerId; }
+      function h_gid(cid) { return /databases/$(database)/documents/shops/$(code)/grants/$(h_sid() + &#x27;_&#x27; + cid); }
+      function h_granted(cid) { return h_isOff() &amp;&amp; exists(h_gid(cid)) &amp;&amp; get(h_gid(cid)).data.until &gt; request.time.toMillis(); }
+      function h_appOnly(k) {
+        return !(k in request.resource.data.diff(resource.data).affectedKeys())
+               || (request.resource.data[k].size() == resource.data.get(k, []).size() + 1
+                   &amp;&amp; request.resource.data[k][0:resource.data.get(k, []).size()] == resource.data.get(k, [])
+                   &amp;&amp; request.resource.data[k][request.resource.data[k].size() - 1].by == h_sid());
+      }
+      function h_appOnlyG(k) {
+        return !(k in request.resource.data.diff(resource.data).affectedKeys())
+               || (request.resource.data[k].size() == resource.data.get(k, []).size() + 1
+                   &amp;&amp; request.resource.data[k].hasAll(resource.data.get(k, []))
+                   &amp;&amp; request.resource.data[k][request.resource.data[k].size() - 1].by == h_sid());
+      }
+      function h_mine() { return (h_isOff() &amp;&amp; resource.data.officerId == h_sid()) || (h_isMgr() &amp;&amp; resource.data.mg == h_sid()); }
+      function h_blankOr(k) { return !(k in request.resource.data.diff(resource.data).affectedKeys()) || resource.data.get(k, &#x27;&#x27;) == &#x27;&#x27;; }
+      function h_onlyKeys(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+      match /users/{id} {
+        allow get: if h_signedIn() &amp;&amp; (request.auth.uid == id || h_isOwner());
+        allow list: if h_isOwner();
+        allow create: if h_open() &amp;&amp; (h_isOwner() &amp;&amp; !(request.resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;, &#x27;owner&#x27;]));
+        allow create: if h_open() &amp;&amp; (h_isOff() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                      &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;, &#x27;name&#x27;, &#x27;loginId&#x27;, &#x27;cid&#x27;])
+                      &amp;&amp; h_cOff(request.resource.data.cid) == h_sid());
+        allow create: if h_open() &amp;&amp; (h_isMgr() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                      &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;, &#x27;name&#x27;, &#x27;loginId&#x27;, &#x27;cid&#x27;])
+                      &amp;&amp; h_cMg(request.resource.data.cid) == h_sid());
+        allow update: if h_open() &amp;&amp; (h_isOwner() &amp;&amp; request.resource.data.role == resource.data.role &amp;&amp; !(resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]));
+        allow delete: if h_open() &amp;&amp; ((h_isOwner() &amp;&amp; !(resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]))
+                      || (h_isOff() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; h_cOff(resource.data.cid) == h_sid())
+                      || (h_isMgr() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; h_cMg(resource.data.cid) == h_sid()));
+      }
+      match /loginIndex/{id} {
+        allow get: if true;
+        allow create: if h_open() &amp;&amp; h_lim() &amp;&amp; ((h_isOwner() &amp;&amp; !(request.resource.data.role in [&#x27;universe&#x27;, &#x27;uofficer&#x27;, &#x27;owner&#x27;]))
+                      || (h_isOff() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                          &amp;&amp; getAfter(/databases/$(database)/documents/shops/$(code)/customers/$(request.resource.data.cid)).data.officerId == h_sid())
+                      || (h_isMgr() &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                          &amp;&amp; getAfter(/databases/$(database)/documents/shops/$(code)/customers/$(request.resource.data.cid)).data.get(&#x27;mg&#x27;, &#x27;&#x27;) == h_sid()));
+        allow update: if h_open() &amp;&amp; ((h_isOwner() &amp;&amp; request.resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) == resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) &amp;&amp; !(resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]))
+                      || (h_isOff() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                          &amp;&amp; h_cOff(resource.data.cid) == h_sid() &amp;&amp; h_onlyKeys([&#x27;v&#x27;, &#x27;uid&#x27;]))
+                      || (h_isMgr() &amp;&amp; resource.data.role == &#x27;customer&#x27; &amp;&amp; request.resource.data.role == &#x27;customer&#x27;
+                          &amp;&amp; h_cMg(resource.data.cid) == h_sid() &amp;&amp; h_onlyKeys([&#x27;v&#x27;, &#x27;uid&#x27;])));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /rdm/{id} {
+        allow read: if h_isOwner(); allow delete: if h_open() &amp;&amp; (h_isOwner());
+        allow create: if h_open() &amp;&amp; (h_hasU() &amp;&amp; id == request.resource.data.d + &#x27;_&#x27; + request.auth.uid
+                      &amp;&amp; request.resource.data.keys().hasOnly([&#x27;d&#x27;, &#x27;n&#x27;, &#x27;w&#x27;, &#x27;nm&#x27;, &#x27;r&#x27;])
+                      &amp;&amp; request.resource.data.n is int &amp;&amp; request.resource.data.w is int
+                      &amp;&amp; request.resource.data.n &gt;= 0 &amp;&amp; request.resource.data.w &gt;= 0
+                      &amp;&amp; request.resource.data.r == h_U().role);
+        allow update: if h_open() &amp;&amp; (h_hasU() &amp;&amp; id.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}_&#x27; + request.auth.uid + &#x27;$&#x27;)
+                      &amp;&amp; h_onlyKeys([&#x27;n&#x27;, &#x27;w&#x27;, &#x27;nm&#x27;])
+                      &amp;&amp; request.resource.data.n &gt;= resource.data.n &amp;&amp; request.resource.data.w &gt;= resource.data.w);
+      }
+      function h_dhk() {
+        let t = request.time + duration.time(6, 0, 0, 0);
+        return string(t.year()) + &#x27;-&#x27; + (t.month() &lt; 10 ? &#x27;0&#x27; : &#x27;&#x27;) + string(t.month()) + &#x27;-&#x27; + (t.day() &lt; 10 ? &#x27;0&#x27; : &#x27;&#x27;) + string(t.day());
+      }
+      function h_nearOffice() {
+        let c = get(/databases/$(database)/documents/shops/$(code)/attcfg/main).data;
+        return c.get(&#x27;la&#x27;, null) == null
+               || (request.resource.data.get(&#x27;la&#x27;, null) is number &amp;&amp; request.resource.data.get(&#x27;lo&#x27;, null) is number
+                   &amp;&amp; math.abs(request.resource.data.la - c.la) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0
+                   &amp;&amp; math.abs(request.resource.data.lo - c.lo) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0);
+      }
+      match /sdocs/{id} { allow read: if h_isOwner(); allow write: if h_open() &amp;&amp; (h_isOwner()); }
+      match /attkey/{d} { allow read: if h_isOwner(); allow write: if h_open() &amp;&amp; (h_isOwner()); }
+      match /attcfg/{d} {
+        allow read: if h_isOwner() || h_isOff() || h_isMgr();
+        allow write: if h_open() &amp;&amp; (h_isOwner());
+      }
+      function h_nearAt(x, y) {
+        let c = get(/databases/$(database)/documents/shops/$(code)/attcfg/main).data;
+        return c.get(&#x27;la&#x27;, null) == null
+               || (x is number &amp;&amp; y is number &amp;&amp; math.abs(x - c.la) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0 &amp;&amp; math.abs(y - c.lo) &lt;= c.get(&#x27;rad&#x27;, 100) / 100000.0);
+      }
+      function h_attStep() {
+        let r = request.resource.data; let o = resource.data; let ch = r.diff(o).affectedKeys(); let K = get(/databases/$(database)/documents/shops/$(code)/attkey/main).data.k;
+        return ch.size() == 1 &amp;&amp; request.time.toMillis() - o.at.toMillis() &lt; 72000000
+               &amp;&amp; ((ch.hasOnly([&#x27;lu&#x27;]) &amp;&amp; !(&#x27;lu&#x27; in o) &amp;&amp; !(&#x27;lb&#x27; in o) &amp;&amp; !(&#x27;ot&#x27; in o) &amp;&amp; r.lu.at == request.time &amp;&amp; r.lu.get(&#x27;k&#x27;, &#x27;&#x27;) == K &amp;&amp; h_nearAt(r.lu.get(&#x27;la&#x27;, null), r.lu.get(&#x27;lo&#x27;, null)))
+                || (ch.hasOnly([&#x27;lb&#x27;]) &amp;&amp; (&#x27;lu&#x27; in o) &amp;&amp; !(&#x27;lb&#x27; in o) &amp;&amp; !(&#x27;ot&#x27; in o) &amp;&amp; r.lb.at == request.time &amp;&amp; r.lb.get(&#x27;k&#x27;, &#x27;&#x27;) == K &amp;&amp; h_nearAt(r.lb.get(&#x27;la&#x27;, null), r.lb.get(&#x27;lo&#x27;, null)))
+                || (ch.hasOnly([&#x27;ot&#x27;]) &amp;&amp; !(&#x27;ot&#x27; in o) &amp;&amp; (request.time.hours &gt;= 7 &amp;&amp; request.time.hours &lt;= 17) &amp;&amp; r.ot.at == request.time &amp;&amp; r.ot.get(&#x27;k&#x27;, &#x27;&#x27;) == K &amp;&amp; h_nearAt(r.ot.get(&#x27;la&#x27;, null), r.ot.get(&#x27;lo&#x27;, null))));
+      }
+      match /att/{id} {
+        allow get: if h_isOwner() || (h_isOff() &amp;&amp; id.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}_&#x27; + h_sid() + &#x27;$&#x27;)) || (h_isMgr() &amp;&amp; h_pm(&#x27;matt&#x27;, true) &amp;&amp; resource.data.mg == h_sid());
+        allow list: if h_isOwner() || (h_isOff() &amp;&amp; resource.data.sid == h_sid()) || (h_isMgr() &amp;&amp; h_pm(&#x27;matt&#x27;, true) &amp;&amp; resource.data.mg == h_sid());
+        allow create: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;sid&#x27;, &#x27;nm&#x27;, &#x27;d&#x27;, &#x27;at&#x27;, &#x27;k&#x27;, &#x27;st&#x27;, &#x27;la&#x27;, &#x27;lo&#x27;, &#x27;ac&#x27;, &#x27;ds&#x27;, &#x27;mg&#x27;])
+                          &amp;&amp; h_nearOffice()
+                          &amp;&amp; request.resource.data.sid == h_sid()
+                          &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                          &amp;&amp; request.resource.data.at == request.time
+                          &amp;&amp; request.resource.data.d == h_dhk()
+                          &amp;&amp; id == h_dhk() + &#x27;_&#x27; + h_sid()
+                          &amp;&amp; request.resource.data.k == get(/databases/$(database)/documents/shops/$(code)/attkey/main).data.k));
+        allow update: if h_open() &amp;&amp; (h_isOwner() || (h_isOff() &amp;&amp; id == h_dhk() + &#x27;_&#x27; + h_sid() &amp;&amp; resource.data.sid == h_sid() &amp;&amp; resource.data.st == &#x27;p&#x27; &amp;&amp; h_attStep()));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /custlock/{id} {
+        allow get: if true;
+        allow create: if h_open() &amp;&amp; (request.auth != null || (request.resource.data.f == 1 &amp;&amp; request.resource.data.s == 0 &amp;&amp; request.resource.data.u == 0 &amp;&amp; request.resource.data.p == false));
+        allow update: if h_open() &amp;&amp; (request.auth != null || (
+                      ((request.resource.data.u == 0 &amp;&amp; resource.data.u &lt;= request.time.toMillis() &amp;&amp; request.resource.data.f == resource.data.f + 1 &amp;&amp; request.resource.data.s == resource.data.s)
+                       || (request.resource.data.f == 0 &amp;&amp; request.resource.data.s == 1 &amp;&amp; request.resource.data.u &gt; request.time.toMillis() &amp;&amp; resource.data.s == 0))
+                      &amp;&amp; (resource.data.p == false || request.resource.data.p == true)));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /meta/setup { allow get: if true; }
+      match /meta/notice { allow read: if h_signedIn(); }
+      match /meta/sv { allow read: if h_hasU() &amp;&amp; !h_isCus(); }
+      match /meta/{d} { allow read: if h_isOwner(); allow write: if h_open() &amp;&amp; (h_isOwner()); }
+      match /staff/{id} { allow read: if h_isOwner(); allow write: if h_open() &amp;&amp; (h_isOwner()); }
+      match /customers/{id} {
+        allow read: if h_isOwner()
+                    || (h_isOff() &amp;&amp; resource.data.officerId == h_sid())
+                    || (h_isMgr() &amp;&amp; resource.data.mg == h_sid())
+                    || (h_isCus() &amp;&amp; h_U().cid == id)
+                    || h_granted(id);
+        allow create: if h_open() &amp;&amp; (h_isOwner() || (h_isOff() &amp;&amp; h_pm(&#x27;cadd&#x27;, true) &amp;&amp; request.resource.data.officerId == h_sid())
+                      || (h_isMgr() &amp;&amp; h_pm(&#x27;cadd&#x27;, true) &amp;&amp; request.resource.data.officerId == h_sid() &amp;&amp; request.resource.data.mg == h_sid()));
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_mine() &amp;&amp; h_onlyKeys([&#x27;pd&#x27;, &#x27;pday&#x27;, &#x27;tgt&#x27;, &#x27;tgh&#x27;, &#x27;dl&#x27;, &#x27;ev&#x27;, &#x27;rn&#x27;, &#x27;sv&#x27;, &#x27;kt&#x27;, &#x27;kamt&#x27;, &#x27;wd&#x27;, &#x27;off&#x27;, &#x27;dob&#x27;, &#x27;geo&#x27;, &#x27;vn&#x27;, &#x27;ah&#x27;, &#x27;ct&#x27;, &#x27;edl&#x27;, &#x27;address&#x27;, &#x27;wp&#x27;, &#x27;nid&#x27;, &#x27;en&#x27;, &#x27;fa&#x27;, &#x27;mo&#x27;, &#x27;pob&#x27;, &#x27;isd&#x27;, &#x27;bg&#x27;, &#x27;gn&#x27;, &#x27;gp&#x27;, &#x27;gi&#x27;, &#x27;nn&#x27;, &#x27;nr&#x27;, &#x27;np&#x27;, &#x27;gl&#x27;, &#x27;nl&#x27;, &#x27;cph&#x27;, &#x27;gph&#x27;, &#x27;nph&#x27;, &#x27;guar&#x27;])
+                          &amp;&amp; h_appOnlyG(&#x27;geo&#x27;) &amp;&amp; h_appOnlyG(&#x27;cph&#x27;) &amp;&amp; h_appOnlyG(&#x27;gph&#x27;) &amp;&amp; h_appOnlyG(&#x27;nph&#x27;) &amp;&amp; h_appOnlyG(&#x27;guar&#x27;) &amp;&amp; h_appOnly(&#x27;vn&#x27;) &amp;&amp; h_appOnly(&#x27;ah&#x27;) &amp;&amp; h_appOnly(&#x27;ct&#x27;) &amp;&amp; h_appOnly(&#x27;edl&#x27;)
+                          &amp;&amp; h_blankOr(&#x27;address&#x27;) &amp;&amp; h_blankOr(&#x27;wp&#x27;) &amp;&amp; h_blankOr(&#x27;nid&#x27;) &amp;&amp; h_blankOr(&#x27;en&#x27;) &amp;&amp; h_blankOr(&#x27;fa&#x27;) &amp;&amp; h_blankOr(&#x27;mo&#x27;) &amp;&amp; h_blankOr(&#x27;pob&#x27;) &amp;&amp; h_blankOr(&#x27;isd&#x27;) &amp;&amp; h_blankOr(&#x27;bg&#x27;) &amp;&amp; h_blankOr(&#x27;gn&#x27;) &amp;&amp; h_blankOr(&#x27;gp&#x27;) &amp;&amp; h_blankOr(&#x27;gi&#x27;) &amp;&amp; h_blankOr(&#x27;nn&#x27;) &amp;&amp; h_blankOr(&#x27;nr&#x27;) &amp;&amp; h_blankOr(&#x27;np&#x27;)
+                          &amp;&amp; (!(&#x27;sv&#x27; in request.resource.data.diff(resource.data).affectedKeys())
+                              || (request.resource.data.sv.size() == resource.data.get(&#x27;sv&#x27;, []).size() + 1
+                                  &amp;&amp; request.resource.data.sv.hasAll(resource.data.get(&#x27;sv&#x27;, []))
+                                  &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].t == &#x27;d&#x27;
+                                  &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].own == false
+                                  &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].by == h_sid()
+                                  &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a is int
+                                  &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a &gt;= 1
+                                  &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].d.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&#x27;))))
+                      || ((h_isOff() || h_isMgr()) &amp;&amp; h_mine() &amp;&amp; h_onlyKeys([&#x27;sv&#x27;, &#x27;ev&#x27;])
+                          &amp;&amp; request.resource.data.sv.size() == resource.data.get(&#x27;sv&#x27;, []).size() + 1
+                          &amp;&amp; request.resource.data.sv.hasAll(resource.data.get(&#x27;sv&#x27;, []))
+                          &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].by == h_sid()
+                          &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a is int
+                          &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a &gt;= 1
+                          &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].d.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&#x27;)
+                          &amp;&amp; ((request.resource.data.sv[request.resource.data.sv.size() - 1].t == &#x27;q&#x27; &amp;&amp; h_U().get(&#x27;svw&#x27;, false) == true)
+                              || (request.resource.data.sv[request.resource.data.sv.size() - 1].t == &#x27;h&#x27; &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].rs == h_sid())))
+                      || (h_isCus() &amp;&amp; h_U().cid == id &amp;&amp; h_onlyKeys([&#x27;ll&#x27;, &#x27;lc&#x27;, &#x27;ns&#x27;])));
+        allow delete: if h_open() &amp;&amp; (h_isOwner() &amp;&amp; !(resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]));
+      }
+      match /randoms/{uid} {
+        function okNew(d) {
+          return d.uname.matches(&#x27;^[a-z0-9]{5,20}$&#x27;) &amp;&amp; !d.uname.matches(&#x27;^[0-9]+$&#x27;)
+            &amp;&amp; d.name.size() &gt;= 3 &amp;&amp; d.name.size() &lt;= 80
+            &amp;&amp; d.mob.matches(&#x27;^01[3-9][0-9]{8}$&#x27;)
+            &amp;&amp; d.gen in [&#x27;পুরুষ&#x27;, &#x27;মহিলা&#x27;, &#x27;অন্যান্য&#x27;]
+            &amp;&amp; d.nid.size() &gt;= 10 &amp;&amp; d.nid.size() &lt;= 17;
+        }
+        function imgOk(d) {
+          return d.get(&#x27;ph&#x27;, &#x27;&#x27;).size() &lt;= 200000 &amp;&amp; d.get(&#x27;vf&#x27;, &#x27;&#x27;).size() &lt;= 300000
+            &amp;&amp; d.get(&#x27;vb&#x27;, &#x27;&#x27;).size() &lt;= 300000 &amp;&amp; d.get(&#x27;vc&#x27;, &#x27;&#x27;).size() &lt;= 100000;
+        }
+        allow get: if request.auth != null &amp;&amp; (request.auth.uid == uid || (h_isOwner() || ((h_isOff() || h_isMgr()) &amp;&amp; exists(/databases/$(database)/documents/shops/$(code)/rgrant/$(h_sid())))));
+        allow list: if request.auth != null &amp;&amp; (h_isOwner() || ((h_isOff() || h_isMgr()) &amp;&amp; exists(/databases/$(database)/documents/shops/$(code)/rgrant/$(h_sid()))));
+        allow create: if request.auth != null &amp;&amp; request.auth.uid == uid &amp;&amp; h_open()
+          &amp;&amp; request.resource.data.uid == uid &amp;&amp; request.resource.data.st == &#x27;pending&#x27; &amp;&amp; request.resource.data.next == &#x27;nid&#x27;
+          &amp;&amp; request.resource.data.ct == request.time &amp;&amp; okNew(request.resource.data)
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;uid&#x27;,&#x27;uname&#x27;,&#x27;name&#x27;,&#x27;mob&#x27;,&#x27;gen&#x27;,&#x27;nid&#x27;,&#x27;st&#x27;,&#x27;next&#x27;,&#x27;ct&#x27;]);
+        allow update: if request.auth != null &amp;&amp; (h_isOwner() || ((h_isOff() || h_isMgr()) &amp;&amp; exists(/databases/$(database)/documents/shops/$(code)/rgrant/$(h_sid())))) &amp;&amp; h_open()
+          &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;st&#x27;,&#x27;by&#x27;,&#x27;at&#x27;])
+          &amp;&amp; request.resource.data.st in [&#x27;pending&#x27;, &#x27;verified&#x27;];
+        allow update: if request.auth != null &amp;&amp; request.auth.uid == uid &amp;&amp; h_open()
+          &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;vf&#x27;,&#x27;vb&#x27;,&#x27;ph&#x27;,&#x27;vc&#x27;,&#x27;next&#x27;])
+          &amp;&amp; resource.data.next != &#x27;done&#x27; &amp;&amp; request.resource.data.next in [&#x27;nid&#x27;,&#x27;profile&#x27;,&#x27;done&#x27;] &amp;&amp; imgOk(request.resource.data)
+          &amp;&amp; (request.resource.data.next != &#x27;profile&#x27; || (request.resource.data.get(&#x27;vf&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;vb&#x27;,&#x27;&#x27;) != &#x27;&#x27;))
+          &amp;&amp; (request.resource.data.next != &#x27;done&#x27; || (request.resource.data.get(&#x27;vf&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;vb&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;ph&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;vc&#x27;,&#x27;&#x27;) != &#x27;&#x27;));
+        allow update: if request.auth != null &amp;&amp; request.auth.uid == uid &amp;&amp; h_open()
+          &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;lc&#x27;,&#x27;ll&#x27;])
+          &amp;&amp; request.resource.data.lc == resource.data.get(&#x27;lc&#x27;, 0) + 1 &amp;&amp; request.resource.data.ll == request.time;
+        allow delete: if h_isOwner();
+      }
+      match /rgrant/{s} {
+        allow get: if request.auth != null &amp;&amp; (h_isOwner() || (h_hasU() &amp;&amp; h_sid() == s));
+        allow list: if h_isOwner();
+        allow create, update: if h_isOwner() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;on&#x27;,&#x27;by&#x27;,&#x27;at&#x27;]) &amp;&amp; request.resource.data.on == true;
+        allow delete: if h_isOwner();
+      }
+      match /refpub/{rid} {
+        allow get: if true;
+        allow create: if request.auth != null &amp;&amp; h_open() &amp;&amp; request.resource.data.t == &#x27;random&#x27; &amp;&amp; request.resource.data.uid == request.auth.uid
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;nm&#x27;, &#x27;t&#x27;, &#x27;uid&#x27;, &#x27;at&#x27;]) &amp;&amp; request.resource.data.nm is string &amp;&amp; request.resource.data.nm.size() &lt;= 120
+          &amp;&amp; request.resource.data.at == request.time;
+      }
+      match /cidx/{h} {
+        allow get: if true;
+        allow create: if (h_open() &amp;&amp; request.auth != null &amp;&amp; request.resource.data.uid == request.auth.uid
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;uid&#x27;,&#x27;k&#x27;,&#x27;at&#x27;]) &amp;&amp; request.resource.data.at == request.time &amp;&amp; request.resource.data.k in [&#x27;n&#x27;,&#x27;p&#x27;])
+          || ((h_isOwner() || h_isOff() || h_isMgr()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;k&#x27;,&#x27;at&#x27;]));
+        allow update: if (h_isOwner() || h_isOff() || h_isMgr()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;k&#x27;,&#x27;at&#x27;,&#x27;uid&#x27;]);
+        allow delete: if (h_isOwner() || h_isOff() || h_isMgr());
+      }
+      match /loginIndex/{id} {
+        allow create: if request.auth != null &amp;&amp; h_open() &amp;&amp; id.matches(&#x27;^[a-z0-9]{5,20}$&#x27;) &amp;&amp; !id.matches(&#x27;^[0-9]+$&#x27;)
+          &amp;&amp; request.resource.data.role == &#x27;random&#x27; &amp;&amp; request.resource.data.uid == request.auth.uid
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;,&#x27;uid&#x27;,&#x27;v&#x27;]);
+      }
+      match /nids/{n} {
+        allow get: if h_isOwner() || h_isOff() || h_isMgr();
+        allow list: if h_isOwner();
+        allow create: if h_open() &amp;&amp; (h_isOwner() || h_isOff() || h_isMgr());
+        allow update: if h_open() &amp;&amp; (h_isOwner());
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /mobs/{n} {
+        allow get: if h_isOwner() || h_isOff() || h_isMgr();
+        allow list: if h_isOwner();
+        allow create: if h_open() &amp;&amp; (h_isOwner() || h_isOff() || h_isMgr());
+        allow update: if h_open() &amp;&amp; (h_isOwner());
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /reqs/{id} {
+        allow read: if h_isOwner() || (h_isOff() &amp;&amp; (resource.data.to == h_sid() || resource.data.from == h_sid()));
+        allow create: if h_open() &amp;&amp; (h_isOff() &amp;&amp; request.resource.data.to == h_sid() &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                      &amp;&amp; request.resource.data.kind in [&#x27;v&#x27;, &#x27;t&#x27;]
+                      &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;kind&#x27;, &#x27;cid&#x27;, &#x27;loan&#x27;, &#x27;to&#x27;, &#x27;tn&#x27;, &#x27;from&#x27;, &#x27;fn&#x27;, &#x27;st&#x27;, &#x27;at&#x27;]));
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; resource.data.from == h_sid() &amp;&amp; resource.data.kind == &#x27;v&#x27; &amp;&amp; resource.data.st == &#x27;p&#x27;
+                          &amp;&amp; h_onlyKeys([&#x27;st&#x27;, &#x27;dat&#x27;, &#x27;db&#x27;, &#x27;until&#x27;]) &amp;&amp; request.resource.data.st in [&#x27;a&#x27;, &#x27;r&#x27;])
+                      || (h_isOff() &amp;&amp; resource.data.from == h_sid() &amp;&amp; resource.data.kind == &#x27;t&#x27; &amp;&amp; resource.data.st == &#x27;p&#x27;
+                          &amp;&amp; h_onlyKeys([&#x27;op&#x27;, &#x27;opn&#x27;]) &amp;&amp; request.resource.data.op in [&#x27;y&#x27;, &#x27;n&#x27;]));
+        allow delete: if h_open() &amp;&amp; (h_isOwner() || (h_isOff() &amp;&amp; resource.data.to == h_sid() &amp;&amp; resource.data.st == &#x27;p&#x27;));
+      }
+      match /grants/{g} {
+        allow read: if h_isOwner() || (h_isOff() &amp;&amp; resource.data.to == h_sid());
+        allow create, update: if h_open() &amp;&amp; ((h_isOwner() || (h_isOff() &amp;&amp; h_cOff(request.resource.data.cid) == h_sid()))
+                              &amp;&amp; g == request.resource.data.to + &#x27;_&#x27; + request.resource.data.cid
+                              &amp;&amp; request.resource.data.keys().hasOnly([&#x27;cid&#x27;, &#x27;to&#x27;, &#x27;until&#x27;, &#x27;rid&#x27;, &#x27;at&#x27;]));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /cnt/{d} {
+        allow get: if h_isOwner() || h_isOff() || h_isMgr();
+        allow create: if h_open() &amp;&amp; (h_isOwner() || ((h_isOff() || h_isMgr()) &amp;&amp; request.resource.data.n &gt;= 100146 &amp;&amp; request.resource.data.n &lt;= 100200));
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || ((h_isOff() || h_isMgr()) &amp;&amp; request.resource.data.n &gt; resource.data.n &amp;&amp; request.resource.data.n &lt;= resource.data.n + 50));
+      }
+      function h_cOff2(cid) { return get(/databases/$(database)/documents/shops/$(code)/customers/$(cid)).data.get(&#x27;officerId&#x27;, &#x27;&#x27;); }
+      match /macc/{k} {
+        allow read: if h_isOwner()
+                    || (h_isOff() &amp;&amp; resource.data.officerId == h_sid())
+                    || (h_isMgr() &amp;&amp; resource.data.mg == h_sid());
+        allow create: if h_open() &amp;&amp; (h_isMgr() &amp;&amp; h_pm(&#x27;mmoney&#x27;, true) &amp;&amp; request.resource.data.mg == h_sid() &amp;&amp; request.resource.data.mby == h_sid()
+                      &amp;&amp; request.resource.data.by != h_sid()
+                      &amp;&amp; request.resource.data.keys().hasOnly([&#x27;a&#x27;, &#x27;by&#x27;, &#x27;cid&#x27;, &#x27;officerId&#x27;, &#x27;mg&#x27;, &#x27;mby&#x27;, &#x27;at&#x27;])
+                      &amp;&amp; get(/databases/$(database)/documents/shops/$(code)/spub/$(request.resource.data.by)).data.mg == h_sid());
+        allow update, delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /areq/{id} {
+        allow read: if h_isOwner() || (h_isMgr() &amp;&amp; resource.data.mg == h_sid());
+        allow create: if h_open() &amp;&amp; (h_isMgr() &amp;&amp; h_pm(&#x27;mareq&#x27;, true) &amp;&amp; request.resource.data.mg == h_sid() &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                      &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;mg&#x27;, &#x27;mn&#x27;, &#x27;name&#x27;, &#x27;ph&#x27;, &#x27;nid&#x27;, &#x27;addr&#x27;, &#x27;jd&#x27;, &#x27;photo&#x27;, &#x27;nf&#x27;, &#x27;nb&#x27;, &#x27;st&#x27;, &#x27;at&#x27;]));
+        allow update: if h_open() &amp;&amp; (h_isOwner());
+        allow delete: if h_open() &amp;&amp; (h_isOwner() || (h_isMgr() &amp;&amp; resource.data.mg == h_sid()));
+      }
+      match /mrec/{id} {
+        allow read: if h_isOwner()
+                    || (h_isMgr() &amp;&amp; (resource.data.who == h_sid() || resource.data.get(&#x27;mg&#x27;, &#x27;&#x27;) == h_sid()))
+                    || (h_isOff() &amp;&amp; resource.data.who == h_sid());
+        allow create: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isMgr() &amp;&amp; request.resource.data.who != &#x27;all&#x27; &amp;&amp; request.resource.data.mg == h_sid()
+                          &amp;&amp; id == request.resource.data.ym + &#x27;_&#x27; + request.resource.data.who)
+                      || (h_isOff() &amp;&amp; request.resource.data.who == h_sid() &amp;&amp; request.resource.data.get(&#x27;mg&#x27;, &#x27;&#x27;) == h_U().get(&#x27;mg&#x27;, &#x27;&#x27;)
+                          &amp;&amp; id == request.resource.data.ym + &#x27;_&#x27; + request.resource.data.who));
+        allow update, delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /greq/{id} {
+        allow read: if h_isOwner()
+                    || (h_isMgr() &amp;&amp; (resource.data.tmg == h_sid() || resource.data.from == h_sid()))
+                    || (h_isOff() &amp;&amp; resource.data.from == h_sid());
+        allow create: if h_open() &amp;&amp; ((h_isOff() || h_isMgr()) &amp;&amp; request.resource.data.from == h_sid() &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                      &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;cid&#x27;, &#x27;cn&#x27;, &#x27;cl&#x27;, &#x27;k&#x27;, &#x27;tcid&#x27;, &#x27;tl&#x27;, &#x27;tmg&#x27;, &#x27;from&#x27;, &#x27;fn&#x27;, &#x27;st&#x27;, &#x27;at&#x27;])
+                      &amp;&amp; request.resource.data.k in [&#x27;g&#x27;, &#x27;n&#x27;]
+                      &amp;&amp; (request.resource.data.tmg == &#x27;&#x27; || request.resource.data.tmg == h_cMg(request.resource.data.tcid))
+                      &amp;&amp; ((h_isOff() &amp;&amp; h_cOff(request.resource.data.cid) == h_sid()) || (h_isMgr() &amp;&amp; h_cMg(request.resource.data.cid) == h_sid())));
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isMgr() &amp;&amp; resource.data.tmg == h_sid() &amp;&amp; resource.data.st == &#x27;p&#x27;
+                          &amp;&amp; request.resource.data.st in [&#x27;a&#x27;, &#x27;r&#x27;] &amp;&amp; h_onlyKeys([&#x27;st&#x27;, &#x27;ad&#x27;, &#x27;ab&#x27;, &#x27;abn&#x27;, &#x27;dt&#x27;]))
+                      || ((h_isOff() || h_isMgr()) &amp;&amp; resource.data.from == h_sid() &amp;&amp; resource.data.st == &#x27;a&#x27; &amp;&amp; h_onlyKeys([&#x27;applied&#x27;])));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /spub/{id} {
+        allow read: if h_isOwner() || h_isOff() || (h_isMgr() &amp;&amp; (resource.data.mg == h_sid() || id == h_sid())) || (h_isCus() &amp;&amp; (h_cOff2(h_U().cid) == id || h_cMg(h_U().cid) == id));
+        allow write: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /msgs/{id} {
+        allow read: if h_isOwner()
+                    || (h_isOff() &amp;&amp; h_pm(&#x27;chat&#x27;, true) &amp;&amp; resource.data.off == h_sid() &amp;&amp; resource.data.pv == false)
+                    || (h_isMgr() &amp;&amp; h_pm(&#x27;chat&#x27;, false) &amp;&amp; resource.data.mg == h_sid() &amp;&amp; (resource.data.pv == false || h_pm(&#x27;chatpv&#x27;, false)))
+                    || (h_isCus() &amp;&amp; resource.data.cid == h_U().cid);
+        allow create: if h_open() &amp;&amp; (request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;cid&#x27;, &#x27;off&#x27;, &#x27;by&#x27;, &#x27;bn&#x27;, &#x27;rl&#x27;, &#x27;t&#x27;, &#x27;at&#x27;, &#x27;pv&#x27;, &#x27;mg&#x27;])
+                      &amp;&amp; request.resource.data.t is string &amp;&amp; request.resource.data.t.size() &gt; 0 &amp;&amp; request.resource.data.t.size() &lt;= 1000
+                      &amp;&amp; request.resource.data.at == request.time
+                      &amp;&amp; request.resource.data.pv is bool
+                      &amp;&amp; (h_isOwner()
+                          || (h_isMgr() &amp;&amp; h_pm(&#x27;chat&#x27;, false) &amp;&amp; request.resource.data.by == h_sid() &amp;&amp; request.resource.data.rl == &#x27;g&#x27;
+                              &amp;&amp; request.resource.data.mg == h_sid() &amp;&amp; h_cMg(request.resource.data.cid) == h_sid()
+                              &amp;&amp; (request.resource.data.pv == false || h_pm(&#x27;chatpv&#x27;, false))
+                              &amp;&amp; request.resource.data.off == h_cOff2(request.resource.data.cid))
+                          || (h_isOff() &amp;&amp; h_pm(&#x27;chat&#x27;, true) &amp;&amp; request.resource.data.pv == false &amp;&amp; request.resource.data.by == h_sid() &amp;&amp; request.resource.data.rl == &#x27;f&#x27;
+                              &amp;&amp; h_cOff2(request.resource.data.cid) == h_sid() &amp;&amp; request.resource.data.off == h_sid())
+                          || (h_isCus() &amp;&amp; request.resource.data.cid == h_U().cid &amp;&amp; request.resource.data.by == &#x27;c&#x27; &amp;&amp; request.resource.data.rl == &#x27;c&#x27;
+                              &amp;&amp; request.resource.data.off == h_cOff2(request.resource.data.cid))));
+        allow update, delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /chats/{id} {
+        allow read: if h_isOwner() || (h_isOff() &amp;&amp; resource.data.off == h_sid()) || (h_isMgr() &amp;&amp; h_pm(&#x27;chat&#x27;, false) &amp;&amp; resource.data.mg == h_sid()) || (h_isCus() &amp;&amp; h_U().cid == id);
+        allow create: if h_open() &amp;&amp; (request.resource.data.keys().hasOnly([&#x27;cid&#x27;, &#x27;nm&#x27;, &#x27;loan&#x27;, &#x27;off&#x27;, &#x27;mg&#x27;, &#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;])
+                      &amp;&amp; (h_isOwner()
+                          || (h_isOff() &amp;&amp; h_cOff2(id) == h_sid() &amp;&amp; request.resource.data.off == h_sid())
+                          || (h_isMgr() &amp;&amp; h_pm(&#x27;chat&#x27;, false) &amp;&amp; h_cMg(id) == h_sid())
+                          || (h_isCus() &amp;&amp; h_U().cid == id &amp;&amp; request.resource.data.off == h_cOff2(id))));
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; resource.data.off == h_sid() &amp;&amp; h_onlyKeys([&#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;, &#x27;mg&#x27;]))
+                      || (h_isMgr() &amp;&amp; h_pm(&#x27;chat&#x27;, false) &amp;&amp; resource.data.mg == h_sid() &amp;&amp; h_onlyKeys([&#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;]))
+                      || (h_isCus() &amp;&amp; h_U().cid == id &amp;&amp; h_onlyKeys([&#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;, &#x27;mg&#x27;])));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /chatp/{id} {
+        allow read: if h_isOwner() || (h_isCus() &amp;&amp; h_U().cid == id);
+        allow create: if h_open() &amp;&amp; (request.resource.data.keys().hasOnly([&#x27;cid&#x27;, &#x27;nm&#x27;, &#x27;loan&#x27;, &#x27;uo&#x27;, &#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;])
+                      &amp;&amp; (h_isOwner()
+                          || (h_isOff() &amp;&amp; h_cOff2(id) == h_sid())
+                          || (h_isMgr() &amp;&amp; h_pm(&#x27;chat&#x27;, false) &amp;&amp; h_cMg(id) == h_sid())
+                          || (h_isCus() &amp;&amp; h_U().cid == id)));
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; h_cOff2(id) == h_sid() &amp;&amp; h_onlyKeys([&#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;]))
+                      || (h_isMgr() &amp;&amp; h_pm(&#x27;chat&#x27;, false) &amp;&amp; h_cMg(id) == h_sid() &amp;&amp; h_onlyKeys([&#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;]))
+                      || (h_isCus() &amp;&amp; h_U().cid == id &amp;&amp; h_onlyKeys([&#x27;uo&#x27;, &#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;])));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /cdocs/{id} {
+        allow read: if h_isOwner()
+                    || (h_isOff() &amp;&amp; h_pm(&#x27;docs&#x27;, true) &amp;&amp; resource.data.kind == &#x27;cust&#x27; &amp;&amp; resource.data.officerId == h_sid())
+                    || (h_isMgr() &amp;&amp; h_pm(&#x27;docs&#x27;, true) &amp;&amp; resource.data.kind == &#x27;cust&#x27; &amp;&amp; h_cMg(resource.data.get(&#x27;cid&#x27;, &#x27;x&#x27;)) == h_sid())
+                    || (h_isCus() &amp;&amp; resource.data.kind == &#x27;cust&#x27; &amp;&amp; resource.data.cid == h_U().cid)
+                    || (resource.data.kind == &#x27;cust&#x27; &amp;&amp; h_granted(resource.data.get(&#x27;cid&#x27;, &#x27;x&#x27;)));
+        allow create: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; request.resource.data.kind == &#x27;cust&#x27; &amp;&amp; request.resource.data.officerId == h_sid()
+                          &amp;&amp; h_cOff(request.resource.data.cid) == h_sid())
+                      || (h_isMgr() &amp;&amp; request.resource.data.kind == &#x27;cust&#x27; &amp;&amp; h_cMg(request.resource.data.cid) == h_sid()));
+        allow update: if h_open() &amp;&amp; (h_isOwner());
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /notif/{id} {
+        allow read: if h_isOwner() || (h_hasU() &amp;&amp; resource.data.k == h_U().get(&#x27;sid&#x27;, &#x27;&#x27;));
+        allow create: if h_open() &amp;&amp; (h_isOwner() || h_isOff() || h_isMgr()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;k&#x27;, &#x27;at&#x27;, &#x27;by&#x27;, &#x27;role&#x27;, &#x27;txt&#x27;, &#x27;rd&#x27;]) &amp;&amp; request.resource.data.k is string &amp;&amp; request.resource.data.at is int &amp;&amp; request.resource.data.rd == false;
+        allow update: if h_open() &amp;&amp; (h_isOwner() || (h_hasU() &amp;&amp; resource.data.k == h_U().get(&#x27;sid&#x27;, &#x27;&#x27;))) &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;rd&#x27;]) &amp;&amp; request.resource.data.rd == true;
+        allow delete: if h_open() &amp;&amp; h_isOwner();
+      }
+      match /products/{id} {
+        allow read: if h_isOwner() || h_isOff() || h_isMgr() || h_isCus();
+        allow create: if h_open() &amp;&amp; (h_isOwner() || ((h_isOff() || h_isMgr()) &amp;&amp; h_pm(&#x27;padd&#x27;, false)));
+        allow delete: if h_open() &amp;&amp; (h_isOwner());
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || ((h_isOff() || h_isMgr()) &amp;&amp; h_pm(&#x27;padd&#x27;, false))
+                      || ((h_isOff() || h_isMgr()) &amp;&amp; h_onlyKeys([&#x27;qty&#x27;]) &amp;&amp; request.resource.data.qty &gt;= 0 &amp;&amp; request.resource.data.qty &lt; resource.data.qty)
+                      || ((h_isOff() || h_isMgr()) &amp;&amp; h_onlyKeys([&#x27;ls&#x27;])));
+      }
+      match /pcost/{id} { allow read: if h_isOwner(); allow write: if h_open() &amp;&amp; (h_isOwner()); }
+      match /cats/{id} {
+        allow read: if h_isOwner() || h_isOff() || h_isMgr();
+        allow write: if h_open() &amp;&amp; (h_isOwner());
+      }
+      match /tel/{id} {
+        allow read: if h_isOwner() || h_isOff() || h_isMgr();
+        allow create, delete: if h_open() &amp;&amp; h_isOwner();
+        allow update: if h_open() &amp;&amp; (h_isOwner()
+                      || ((h_isOff() || h_isMgr()) &amp;&amp; h_pm(&#x27;sale&#x27;, true) &amp;&amp; h_onlyKeys([&#x27;bal&#x27;])
+                          &amp;&amp; request.resource.data.bal &gt;= 0 &amp;&amp; request.resource.data.bal &lt; resource.data.bal));
+      }
+      match /telsales/{id} {
+        allow read: if h_isOwner()
+                    || (h_isOff() &amp;&amp; resource.data.officerId == h_sid())
+                    || (h_isMgr() &amp;&amp; resource.data.mg == h_sid());
+        allow create: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; h_pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.officerId == h_sid() &amp;&amp; request.resource.data.by == h_sid())
+                      || (h_isMgr() &amp;&amp; h_pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.mg == h_sid() &amp;&amp; request.resource.data.by == h_sid()));
+        allow update: if h_open() &amp;&amp; h_isOwner() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;st&#x27;, &#x27;gat&#x27;, &#x27;gby&#x27;]);
+        allow delete: if h_open() &amp;&amp; h_isOwner();
+      }
+      match /telcut/{id} {
+        allow read: if h_isOwner();
+        allow create: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; h_pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.officerId == h_sid() &amp;&amp; request.resource.data.by == h_sid())
+                      || (h_isMgr() &amp;&amp; h_pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.mg == h_sid() &amp;&amp; request.resource.data.by == h_sid()));
+        allow delete: if h_open() &amp;&amp; h_isOwner();
+      }
+
+      match /sales/{id} {
+        allow read: if h_isOwner()
+                    || (h_isOff() &amp;&amp; resource.data.officerId == h_sid())
+                    || (h_isMgr() &amp;&amp; resource.data.mg == h_sid())
+                    || (h_isCus() &amp;&amp; resource.data.cid == h_U().cid)
+                    || h_granted(resource.data.get(&#x27;cid&#x27;, &#x27;x&#x27;));
+        allow create: if h_open() &amp;&amp; (h_isOwner()
+                      || (h_isOff() &amp;&amp; h_pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.officerId == h_sid() &amp;&amp; request.resource.data.by == h_sid()
+                          &amp;&amp; (request.resource.data.cid == &#x27;walkin&#x27; || h_cOff(request.resource.data.cid) == h_sid()))
+                      || (h_isMgr() &amp;&amp; h_pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.mg == h_sid() &amp;&amp; request.resource.data.by == h_sid()
+                          &amp;&amp; (request.resource.data.cid == &#x27;walkin&#x27; || h_cMg(request.resource.data.cid) == h_sid())));
+        allow update: if h_open() &amp;&amp; (h_isOwner() || (request.resource.data.get(&#x27;payments&#x27;, []).hasAll(resource.data.get(&#x27;payments&#x27;, []))
+                      &amp;&amp; (h_mine() &amp;&amp; h_pm(&#x27;pay&#x27;, true) &amp;&amp; h_onlyKeys([&#x27;payments&#x27;])
+                          &amp;&amp; request.resource.data.payments.size() &gt; resource.data.get(&#x27;payments&#x27;, []).size())));
+        allow delete: if h_open() &amp;&amp; (h_isOwner() &amp;&amp; resource.data.get(&#x27;payments&#x27;, []).size() == 0);
+      }
+      match /acc/{k} {
+        allow read: if h_isOwner()
+                    || (h_isOff() &amp;&amp; resource.data.officerId == h_sid())
+                    || (h_isMgr() &amp;&amp; resource.data.mg == h_sid())
+                    || (h_isCus() &amp;&amp; resource.data.cid == h_U().cid);
+        allow write: if h_open() &amp;&amp; (h_isOwner());
+      }
+
+    }
+    match /shopsec/{code} { allow read, write: if isUni(); }
+    match /uoff/{id} { allow read, write: if isUni(); }
+    match /staff/{id} { allow read, write: if isOwner(); }
+    match /customers/{id} {
+      allow read: if isOwner()
+                  || (isOff() &amp;&amp; resource.data.officerId == sid())
+                  || (isMgr() &amp;&amp; resource.data.mg == sid())
+                  || (isCus() &amp;&amp; U().cid == id)
+                  || granted(id);
+      allow create: if isOwner() || (isOff() &amp;&amp; pm(&#x27;cadd&#x27;, true) &amp;&amp; request.resource.data.officerId == sid())
+                    || (isMgr() &amp;&amp; pm(&#x27;cadd&#x27;, true) &amp;&amp; request.resource.data.officerId == sid() &amp;&amp; request.resource.data.mg == sid());
+      allow update: if isOwner()
+                    || (mine() &amp;&amp; onlyKeys([&#x27;pd&#x27;, &#x27;pday&#x27;, &#x27;tgt&#x27;, &#x27;tgh&#x27;, &#x27;dl&#x27;, &#x27;ev&#x27;, &#x27;rn&#x27;, &#x27;sv&#x27;, &#x27;kt&#x27;, &#x27;kamt&#x27;, &#x27;wd&#x27;, &#x27;off&#x27;, &#x27;dob&#x27;, &#x27;geo&#x27;, &#x27;vn&#x27;, &#x27;ah&#x27;, &#x27;ct&#x27;, &#x27;edl&#x27;, &#x27;address&#x27;, &#x27;wp&#x27;, &#x27;nid&#x27;, &#x27;en&#x27;, &#x27;fa&#x27;, &#x27;mo&#x27;, &#x27;pob&#x27;, &#x27;isd&#x27;, &#x27;bg&#x27;, &#x27;gn&#x27;, &#x27;gp&#x27;, &#x27;gi&#x27;, &#x27;nn&#x27;, &#x27;nr&#x27;, &#x27;np&#x27;, &#x27;gl&#x27;, &#x27;nl&#x27;, &#x27;cph&#x27;, &#x27;gph&#x27;, &#x27;nph&#x27;, &#x27;guar&#x27;])
+                        &amp;&amp; appOnlyG(&#x27;geo&#x27;) &amp;&amp; appOnlyG(&#x27;cph&#x27;) &amp;&amp; appOnlyG(&#x27;gph&#x27;) &amp;&amp; appOnlyG(&#x27;nph&#x27;) &amp;&amp; appOnlyG(&#x27;guar&#x27;) &amp;&amp; appOnly(&#x27;vn&#x27;) &amp;&amp; appOnly(&#x27;ah&#x27;) &amp;&amp; appOnly(&#x27;ct&#x27;) &amp;&amp; appOnly(&#x27;edl&#x27;)
+                        &amp;&amp; blankOr(&#x27;address&#x27;) &amp;&amp; blankOr(&#x27;wp&#x27;) &amp;&amp; blankOr(&#x27;nid&#x27;) &amp;&amp; blankOr(&#x27;en&#x27;) &amp;&amp; blankOr(&#x27;fa&#x27;) &amp;&amp; blankOr(&#x27;mo&#x27;) &amp;&amp; blankOr(&#x27;pob&#x27;) &amp;&amp; blankOr(&#x27;isd&#x27;) &amp;&amp; blankOr(&#x27;bg&#x27;) &amp;&amp; blankOr(&#x27;gn&#x27;) &amp;&amp; blankOr(&#x27;gp&#x27;) &amp;&amp; blankOr(&#x27;gi&#x27;) &amp;&amp; blankOr(&#x27;nn&#x27;) &amp;&amp; blankOr(&#x27;nr&#x27;) &amp;&amp; blankOr(&#x27;np&#x27;)
+                        &amp;&amp; (!(&#x27;sv&#x27; in request.resource.data.diff(resource.data).affectedKeys())
+                            || (request.resource.data.sv.size() == resource.data.get(&#x27;sv&#x27;, []).size() + 1
+                                &amp;&amp; request.resource.data.sv.hasAll(resource.data.get(&#x27;sv&#x27;, []))
+                                &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].t == &#x27;d&#x27;
+                                &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].own == false
+                                &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].by == sid()
+                                &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a is int
+                                &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a &gt;= 1
+                                &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].d.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&#x27;))))
+                    || ((isOff() || isMgr()) &amp;&amp; mine() &amp;&amp; onlyKeys([&#x27;sv&#x27;, &#x27;ev&#x27;])
+                        &amp;&amp; request.resource.data.sv.size() == resource.data.get(&#x27;sv&#x27;, []).size() + 1
+                        &amp;&amp; request.resource.data.sv.hasAll(resource.data.get(&#x27;sv&#x27;, []))
+                        &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].by == sid()
+                        &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a is int
+                        &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].a &gt;= 1
+                        &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].d.matches(&#x27;^[0-9]{4}-[0-9]{2}-[0-9]{2}$&#x27;)
+                        &amp;&amp; ((request.resource.data.sv[request.resource.data.sv.size() - 1].t == &#x27;q&#x27; &amp;&amp; U().get(&#x27;svw&#x27;, false) == true)
+                            || (request.resource.data.sv[request.resource.data.sv.size() - 1].t == &#x27;h&#x27; &amp;&amp; request.resource.data.sv[request.resource.data.sv.size() - 1].rs == sid())))
+                    || (isCus() &amp;&amp; U().cid == id &amp;&amp; onlyKeys([&#x27;ll&#x27;, &#x27;lc&#x27;, &#x27;ns&#x27;]));
+      allow delete: if isOwner() &amp;&amp; !(resource.data.get(&#x27;role&#x27;, &#x27;&#x27;) in [&#x27;universe&#x27;, &#x27;uofficer&#x27;]);
+    }
+    match /notif/{id} {
+      allow read: if isOwner() || (hasU() &amp;&amp; resource.data.k == sid());
+      allow create: if (isOwner() || isOff() || isMgr()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;k&#x27;, &#x27;at&#x27;, &#x27;by&#x27;, &#x27;role&#x27;, &#x27;txt&#x27;, &#x27;rd&#x27;]) &amp;&amp; request.resource.data.k is string &amp;&amp; request.resource.data.at is int &amp;&amp; request.resource.data.rd == false;
+      allow update: if (isOwner() || (hasU() &amp;&amp; resource.data.k == sid())) &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;rd&#x27;]) &amp;&amp; request.resource.data.rd == true;
+      allow delete: if isOwner();
+    }
+    match /randoms/{uid} {
+      function okNew(d) {
+        return d.uname.matches(&#x27;^[a-z0-9]{5,20}$&#x27;) &amp;&amp; !d.uname.matches(&#x27;^[0-9]+$&#x27;)
+          &amp;&amp; d.name.size() &gt;= 3 &amp;&amp; d.name.size() &lt;= 80
+          &amp;&amp; d.mob.matches(&#x27;^01[3-9][0-9]{8}$&#x27;)
+          &amp;&amp; d.gen in [&#x27;পুরুষ&#x27;, &#x27;মহিলা&#x27;, &#x27;অন্যান্য&#x27;]
+          &amp;&amp; d.nid.size() &gt;= 10 &amp;&amp; d.nid.size() &lt;= 17;
+      }
+      function imgOk(d) {
+        return d.get(&#x27;ph&#x27;, &#x27;&#x27;).size() &lt;= 200000 &amp;&amp; d.get(&#x27;vf&#x27;, &#x27;&#x27;).size() &lt;= 300000
+          &amp;&amp; d.get(&#x27;vb&#x27;, &#x27;&#x27;).size() &lt;= 300000 &amp;&amp; d.get(&#x27;vc&#x27;, &#x27;&#x27;).size() &lt;= 100000;
+      }
+      allow get: if request.auth != null &amp;&amp; (request.auth.uid == uid || (isOwner() || ((isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/rgrant/$(sid())))));
+      allow list: if request.auth != null &amp;&amp; (isOwner() || ((isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/rgrant/$(sid()))));
+      allow create: if request.auth != null &amp;&amp; request.auth.uid == uid &amp;&amp; true
+          &amp;&amp; request.resource.data.uid == uid &amp;&amp; request.resource.data.st == &#x27;pending&#x27; &amp;&amp; request.resource.data.next == &#x27;nid&#x27;
+          &amp;&amp; request.resource.data.ct == request.time &amp;&amp; okNew(request.resource.data)
+          &amp;&amp; request.resource.data.keys().hasOnly([&#x27;uid&#x27;,&#x27;uname&#x27;,&#x27;name&#x27;,&#x27;mob&#x27;,&#x27;gen&#x27;,&#x27;nid&#x27;,&#x27;st&#x27;,&#x27;next&#x27;,&#x27;ct&#x27;]);
+      allow update: if request.auth != null &amp;&amp; (isOwner() || ((isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/rgrant/$(sid()))))
+        &amp;&amp; request.resource.data.st in [&#x27;pending&#x27;, &#x27;verified&#x27;]
+        &amp;&amp; (request.resource.data.st == &#x27;pending&#x27;
+            ? request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;st&#x27;,&#x27;by&#x27;,&#x27;at&#x27;])
+            : (request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;st&#x27;,&#x27;by&#x27;,&#x27;at&#x27;,&#x27;fee&#x27;,&#x27;nt&#x27;])
+               &amp;&amp; request.resource.data.fee == 20
+               &amp;&amp; request.resource.data.nt.size() == resource.data.get(&#x27;nt&#x27;, []).size() + 1
+               &amp;&amp; get(/databases/$(database)/documents/creds/$(&#x27;r_&#x27; + uid)).data.b - 20 == getAfter(/databases/$(database)/documents/creds/$(&#x27;r_&#x27; + uid)).data.b));
+      allow update: if request.auth != null &amp;&amp; request.auth.uid == uid
+        &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;vf&#x27;,&#x27;vb&#x27;,&#x27;ph&#x27;,&#x27;vc&#x27;,&#x27;next&#x27;])
+        &amp;&amp; resource.data.next != &#x27;done&#x27; &amp;&amp; request.resource.data.next in [&#x27;nid&#x27;,&#x27;profile&#x27;,&#x27;done&#x27;] &amp;&amp; imgOk(request.resource.data)
+        &amp;&amp; (request.resource.data.next != &#x27;profile&#x27; || (request.resource.data.get(&#x27;vf&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;vb&#x27;,&#x27;&#x27;) != &#x27;&#x27;))
+        &amp;&amp; (request.resource.data.next != &#x27;done&#x27; || (request.resource.data.get(&#x27;vf&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;vb&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;ph&#x27;,&#x27;&#x27;) != &#x27;&#x27; &amp;&amp; request.resource.data.get(&#x27;vc&#x27;,&#x27;&#x27;) != &#x27;&#x27;));
+      allow update: if request.auth != null &amp;&amp; request.auth.uid == uid 
+        &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;lc&#x27;,&#x27;ll&#x27;])
+        &amp;&amp; request.resource.data.lc == resource.data.get(&#x27;lc&#x27;, 0) + 1 &amp;&amp; request.resource.data.ll == request.time;
+      allow delete: if isOwner();
+    }
+    match /rgrant/{s} {
+      allow get: if request.auth != null &amp;&amp; (isOwner() || (hasU() &amp;&amp; sid() == s));
+      allow list: if isOwner();
+      allow create, update: if isOwner() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;on&#x27;,&#x27;by&#x27;,&#x27;at&#x27;]) &amp;&amp; request.resource.data.on == true;
+      allow delete: if isOwner();
+    }
+    match /cidx/{h} {
+      allow get: if true;
+      allow create: if (true &amp;&amp; request.auth != null &amp;&amp; request.resource.data.uid == request.auth.uid
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;uid&#x27;,&#x27;k&#x27;,&#x27;at&#x27;]) &amp;&amp; request.resource.data.at == request.time &amp;&amp; request.resource.data.k in [&#x27;n&#x27;,&#x27;p&#x27;])
+        || ((isOwner() || isOff() || isMgr()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;k&#x27;,&#x27;at&#x27;]));
+      allow update: if (isOwner() || isOff() || isMgr()) &amp;&amp; request.resource.data.keys().hasOnly([&#x27;k&#x27;,&#x27;at&#x27;,&#x27;uid&#x27;]);
+      allow delete: if (isOwner() || isOff() || isMgr());
+    }
+    match /loginIndex/{id} {
+      allow create: if request.auth != null &amp;&amp; true &amp;&amp; id.matches(&#x27;^[a-z0-9]{5,20}$&#x27;) &amp;&amp; !id.matches(&#x27;^[0-9]+$&#x27;)
+        &amp;&amp; request.resource.data.role == &#x27;random&#x27; &amp;&amp; request.resource.data.uid == request.auth.uid
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;role&#x27;,&#x27;uid&#x27;,&#x27;v&#x27;]);
+    }
+    match /nids/{n} {
+      allow get: if isOwner() || isOff() || isMgr();
+      allow list: if isOwner();
+      allow create: if isOwner() || isOff() || isMgr();
+      allow update: if isOwner();
+      allow delete: if isOwner();
+    }
+    match /mobs/{n} {
+      allow get: if isOwner() || isOff() || isMgr();
+      allow list: if isOwner();
+      allow create: if isOwner() || isOff() || isMgr();
+      allow update: if isOwner();
+      allow delete: if isOwner();
+    }
+    match /reqs/{id} {
+      allow read: if isOwner() || (isOff() &amp;&amp; (resource.data.to == sid() || resource.data.from == sid()));
+      allow create: if isOff() &amp;&amp; request.resource.data.to == sid() &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                    &amp;&amp; request.resource.data.kind in [&#x27;v&#x27;, &#x27;t&#x27;]
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;kind&#x27;, &#x27;cid&#x27;, &#x27;loan&#x27;, &#x27;to&#x27;, &#x27;tn&#x27;, &#x27;from&#x27;, &#x27;fn&#x27;, &#x27;st&#x27;, &#x27;at&#x27;]);
+      allow update: if isOwner()
+                    || (isOff() &amp;&amp; resource.data.from == sid() &amp;&amp; resource.data.kind == &#x27;v&#x27; &amp;&amp; resource.data.st == &#x27;p&#x27;
+                        &amp;&amp; onlyKeys([&#x27;st&#x27;, &#x27;dat&#x27;, &#x27;db&#x27;, &#x27;until&#x27;]) &amp;&amp; request.resource.data.st in [&#x27;a&#x27;, &#x27;r&#x27;])
+                    || (isOff() &amp;&amp; resource.data.from == sid() &amp;&amp; resource.data.kind == &#x27;t&#x27; &amp;&amp; resource.data.st == &#x27;p&#x27;
+                        &amp;&amp; onlyKeys([&#x27;op&#x27;, &#x27;opn&#x27;]) &amp;&amp; request.resource.data.op in [&#x27;y&#x27;, &#x27;n&#x27;]);
+      allow delete: if isOwner() || (isOff() &amp;&amp; resource.data.to == sid() &amp;&amp; resource.data.st == &#x27;p&#x27;);
+    }
+    match /grants/{g} {
+      allow read: if isOwner() || (isOff() &amp;&amp; resource.data.to == sid());
+      allow create, update: if (isOwner() || (isOff() &amp;&amp; cOff(request.resource.data.cid) == sid()))
+                            &amp;&amp; g == request.resource.data.to + &#x27;_&#x27; + request.resource.data.cid
+                            &amp;&amp; request.resource.data.keys().hasOnly([&#x27;cid&#x27;, &#x27;to&#x27;, &#x27;until&#x27;, &#x27;rid&#x27;, &#x27;at&#x27;]);
+      allow delete: if isOwner();
+    }
+    match /cnt/{d} {
+      allow get: if isOwner() || isOff() || isMgr();
+      allow create: if isOwner() || ((isOff() || isMgr()) &amp;&amp; request.resource.data.n &gt;= 100146 &amp;&amp; request.resource.data.n &lt;= 100200);
+      allow update: if isOwner()
+                    || ((isOff() || isMgr()) &amp;&amp; request.resource.data.n &gt; resource.data.n &amp;&amp; request.resource.data.n &lt;= resource.data.n + 50);
+    }
+    function cOff2(cid) { return get(/databases/$(database)/documents/customers/$(cid)).data.get(&#x27;officerId&#x27;, &#x27;&#x27;); }
+    match /macc/{k} {
+      allow read: if isOwner()
+                  || (isOff() &amp;&amp; resource.data.officerId == sid())
+                  || (isMgr() &amp;&amp; resource.data.mg == sid());
+      allow create: if isMgr() &amp;&amp; pm(&#x27;mmoney&#x27;, true) &amp;&amp; request.resource.data.mg == sid() &amp;&amp; request.resource.data.mby == sid()
+                    &amp;&amp; request.resource.data.by != sid()
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;a&#x27;, &#x27;by&#x27;, &#x27;cid&#x27;, &#x27;officerId&#x27;, &#x27;mg&#x27;, &#x27;mby&#x27;, &#x27;at&#x27;])
+                    &amp;&amp; get(/databases/$(database)/documents/spub/$(request.resource.data.by)).data.mg == sid();
+      allow update, delete: if isOwner();
+    }
+    match /areq/{id} {
+      allow read: if isOwner() || (isMgr() &amp;&amp; resource.data.mg == sid());
+      allow create: if isMgr() &amp;&amp; pm(&#x27;mareq&#x27;, true) &amp;&amp; request.resource.data.mg == sid() &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;mg&#x27;, &#x27;mn&#x27;, &#x27;name&#x27;, &#x27;ph&#x27;, &#x27;nid&#x27;, &#x27;addr&#x27;, &#x27;jd&#x27;, &#x27;photo&#x27;, &#x27;nf&#x27;, &#x27;nb&#x27;, &#x27;st&#x27;, &#x27;at&#x27;]);
+      allow update: if isOwner();
+      allow delete: if isOwner() || (isMgr() &amp;&amp; resource.data.mg == sid());
+    }
+    match /mrec/{id} {
+      allow read: if isOwner()
+                  || (isMgr() &amp;&amp; (resource.data.who == sid() || resource.data.get(&#x27;mg&#x27;, &#x27;&#x27;) == sid()))
+                  || (isOff() &amp;&amp; resource.data.who == sid());
+      allow create: if isOwner()
+                    || (isMgr() &amp;&amp; request.resource.data.who != &#x27;all&#x27; &amp;&amp; request.resource.data.mg == sid()
+                        &amp;&amp; id == request.resource.data.ym + &#x27;_&#x27; + request.resource.data.who)
+                    || (isOff() &amp;&amp; request.resource.data.who == sid() &amp;&amp; request.resource.data.get(&#x27;mg&#x27;, &#x27;&#x27;) == U().get(&#x27;mg&#x27;, &#x27;&#x27;)
+                        &amp;&amp; id == request.resource.data.ym + &#x27;_&#x27; + request.resource.data.who);
+      allow update, delete: if isOwner();
+    }
+    match /greq/{id} {
+      allow read: if isOwner()
+                  || (isMgr() &amp;&amp; (resource.data.tmg == sid() || resource.data.from == sid()))
+                  || (isOff() &amp;&amp; resource.data.from == sid());
+      allow create: if (isOff() || isMgr()) &amp;&amp; request.resource.data.from == sid() &amp;&amp; request.resource.data.st == &#x27;p&#x27;
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;cid&#x27;, &#x27;cn&#x27;, &#x27;cl&#x27;, &#x27;k&#x27;, &#x27;tcid&#x27;, &#x27;tl&#x27;, &#x27;tmg&#x27;, &#x27;from&#x27;, &#x27;fn&#x27;, &#x27;st&#x27;, &#x27;at&#x27;])
+                    &amp;&amp; request.resource.data.k in [&#x27;g&#x27;, &#x27;n&#x27;]
+                    &amp;&amp; (request.resource.data.tmg == &#x27;&#x27; || request.resource.data.tmg == cMg(request.resource.data.tcid))
+                    &amp;&amp; ((isOff() &amp;&amp; cOff(request.resource.data.cid) == sid()) || (isMgr() &amp;&amp; cMg(request.resource.data.cid) == sid()));
+      allow update: if isOwner()
+                    || (isMgr() &amp;&amp; resource.data.tmg == sid() &amp;&amp; resource.data.st == &#x27;p&#x27;
+                        &amp;&amp; request.resource.data.st in [&#x27;a&#x27;, &#x27;r&#x27;] &amp;&amp; onlyKeys([&#x27;st&#x27;, &#x27;ad&#x27;, &#x27;ab&#x27;, &#x27;abn&#x27;, &#x27;dt&#x27;]))
+                    || ((isOff() || isMgr()) &amp;&amp; resource.data.from == sid() &amp;&amp; resource.data.st == &#x27;a&#x27; &amp;&amp; onlyKeys([&#x27;applied&#x27;]));
+      allow delete: if isOwner();
+    }
+    match /spub/{id} {
+      allow read: if isOwner() || isOff() || (isMgr() &amp;&amp; (resource.data.mg == sid() || id == sid())) || (isCus() &amp;&amp; (cOff2(U().cid) == id || cMg(U().cid) == id));
+      allow write: if isOwner();
+    }
+    match /msgs/{id} {
+      allow read: if isOwner()
+                  || (isOff() &amp;&amp; pm(&#x27;chat&#x27;, true) &amp;&amp; resource.data.off == sid() &amp;&amp; resource.data.pv == false)
+                  || (isMgr() &amp;&amp; pm(&#x27;chat&#x27;, false) &amp;&amp; resource.data.mg == sid() &amp;&amp; (resource.data.pv == false || pm(&#x27;chatpv&#x27;, false)))
+                  || (isCus() &amp;&amp; resource.data.cid == U().cid);
+      allow create: if request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;cid&#x27;, &#x27;off&#x27;, &#x27;by&#x27;, &#x27;bn&#x27;, &#x27;rl&#x27;, &#x27;t&#x27;, &#x27;at&#x27;, &#x27;pv&#x27;, &#x27;mg&#x27;])
+                    &amp;&amp; request.resource.data.t is string &amp;&amp; request.resource.data.t.size() &gt; 0 &amp;&amp; request.resource.data.t.size() &lt;= 1000
+                    &amp;&amp; request.resource.data.at == request.time
+                    &amp;&amp; request.resource.data.pv is bool
+                    &amp;&amp; (isOwner()
+                        || (isMgr() &amp;&amp; pm(&#x27;chat&#x27;, false) &amp;&amp; request.resource.data.by == sid() &amp;&amp; request.resource.data.rl == &#x27;g&#x27;
+                            &amp;&amp; request.resource.data.mg == sid() &amp;&amp; cMg(request.resource.data.cid) == sid()
+                            &amp;&amp; (request.resource.data.pv == false || pm(&#x27;chatpv&#x27;, false))
+                            &amp;&amp; request.resource.data.off == cOff2(request.resource.data.cid))
+                        || (isOff() &amp;&amp; pm(&#x27;chat&#x27;, true) &amp;&amp; request.resource.data.pv == false &amp;&amp; request.resource.data.by == sid() &amp;&amp; request.resource.data.rl == &#x27;f&#x27;
+                            &amp;&amp; cOff2(request.resource.data.cid) == sid() &amp;&amp; request.resource.data.off == sid())
+                        || (isCus() &amp;&amp; request.resource.data.cid == U().cid &amp;&amp; request.resource.data.by == &#x27;c&#x27; &amp;&amp; request.resource.data.rl == &#x27;c&#x27;
+                            &amp;&amp; request.resource.data.off == cOff2(request.resource.data.cid)));
+      allow update, delete: if isOwner();
+    }
+    match /chats/{id} {
+      allow read: if isOwner() || (isOff() &amp;&amp; resource.data.off == sid()) || (isMgr() &amp;&amp; pm(&#x27;chat&#x27;, false) &amp;&amp; resource.data.mg == sid()) || (isCus() &amp;&amp; U().cid == id);
+      allow create: if request.resource.data.keys().hasOnly([&#x27;cid&#x27;, &#x27;nm&#x27;, &#x27;loan&#x27;, &#x27;off&#x27;, &#x27;mg&#x27;, &#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;])
+                    &amp;&amp; (isOwner()
+                        || (isOff() &amp;&amp; cOff2(id) == sid() &amp;&amp; request.resource.data.off == sid())
+                        || (isMgr() &amp;&amp; pm(&#x27;chat&#x27;, false) &amp;&amp; cMg(id) == sid())
+                        || (isCus() &amp;&amp; U().cid == id &amp;&amp; request.resource.data.off == cOff2(id)));
+      allow update: if isOwner()
+                    || (isOff() &amp;&amp; resource.data.off == sid() &amp;&amp; onlyKeys([&#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;, &#x27;mg&#x27;]))
+                    || (isMgr() &amp;&amp; pm(&#x27;chat&#x27;, false) &amp;&amp; resource.data.mg == sid() &amp;&amp; onlyKeys([&#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;]))
+                    || (isCus() &amp;&amp; U().cid == id &amp;&amp; onlyKeys([&#x27;ft&#x27;, &#x27;fa&#x27;, &#x27;uf&#x27;, &#x27;um&#x27;, &#x27;mg&#x27;]));
+      allow delete: if isOwner();
+    }
+    match /chatp/{id} {
+      allow read: if isOwner() || (isCus() &amp;&amp; U().cid == id);
+      allow create: if request.resource.data.keys().hasOnly([&#x27;cid&#x27;, &#x27;nm&#x27;, &#x27;loan&#x27;, &#x27;uo&#x27;, &#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;])
+                    &amp;&amp; (isOwner()
+                        || (isOff() &amp;&amp; cOff2(id) == sid())
+                        || (isMgr() &amp;&amp; pm(&#x27;chat&#x27;, false) &amp;&amp; cMg(id) == sid())
+                        || (isCus() &amp;&amp; U().cid == id));
+      allow update: if isOwner()
+                    || (isOff() &amp;&amp; cOff2(id) == sid() &amp;&amp; onlyKeys([&#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;]))
+                    || (isMgr() &amp;&amp; pm(&#x27;chat&#x27;, false) &amp;&amp; cMg(id) == sid() &amp;&amp; onlyKeys([&#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;]))
+                    || (isCus() &amp;&amp; U().cid == id &amp;&amp; onlyKeys([&#x27;uo&#x27;, &#x27;uc&#x27;, &#x27;pt&#x27;, &#x27;la&#x27;]));
+      allow delete: if isOwner();
+    }
+    match /cdocs/{id} {
+      allow read: if isOwner()
+                  || (isOff() &amp;&amp; pm(&#x27;docs&#x27;, true) &amp;&amp; resource.data.kind == &#x27;cust&#x27; &amp;&amp; resource.data.officerId == sid())
+                  || (isMgr() &amp;&amp; pm(&#x27;docs&#x27;, true) &amp;&amp; resource.data.kind == &#x27;cust&#x27; &amp;&amp; cMg(resource.data.get(&#x27;cid&#x27;, &#x27;x&#x27;)) == sid())
+                  || (isCus() &amp;&amp; resource.data.kind == &#x27;cust&#x27; &amp;&amp; resource.data.cid == U().cid)
+                  || (resource.data.kind == &#x27;cust&#x27; &amp;&amp; granted(resource.data.get(&#x27;cid&#x27;, &#x27;x&#x27;)));
+      allow create: if isOwner()
+                    || (isOff() &amp;&amp; request.resource.data.kind == &#x27;cust&#x27; &amp;&amp; request.resource.data.officerId == sid()
+                        &amp;&amp; cOff(request.resource.data.cid) == sid())
+                    || (isMgr() &amp;&amp; request.resource.data.kind == &#x27;cust&#x27; &amp;&amp; cMg(request.resource.data.cid) == sid());
+      allow update: if isOwner();
+      allow delete: if isOwner();
+    }
+    match /products/{id} {
+      allow read: if isOwner() || isOff() || isMgr() || (isCus() &amp;&amp; resource.data.ec == true);
+      allow create: if isOwner() || ((isOff() || isMgr()) &amp;&amp; pm(&#x27;padd&#x27;, false));
+      allow delete: if isOwner();
+      allow update: if isOwner()
+                    || ((isOff() || isMgr()) &amp;&amp; pm(&#x27;padd&#x27;, false))
+                    || ((isOff() || isMgr()) &amp;&amp; onlyKeys([&#x27;qty&#x27;]) &amp;&amp; request.resource.data.qty &gt;= 0 &amp;&amp; request.resource.data.qty &lt; resource.data.qty)
+                    || ((isOff() || isMgr()) &amp;&amp; onlyKeys([&#x27;ls&#x27;]));
+    }
+    match /shopcat/{id} {
+      allow read: if true;
+      allow write: if isOwner() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;v&#x27;, &#x27;cats&#x27;, &#x27;items&#x27;, &#x27;at&#x27;]) &amp;&amp; request.resource.data.items.size() &lt;= 5000;
+    }
+    match /pcost/{id} { allow read, write: if isOwner(); }
+    match /cats/{id} {
+      allow read: if isOwner() || isOff() || isMgr();
+      allow write: if isOwner();
+    }
+    match /tel/{id} {
+      allow read: if isOwner() || isOff() || isMgr();
+      allow create, delete: if isOwner();
+      allow update: if isOwner()
+                    || ((isOff() || isMgr()) &amp;&amp; pm(&#x27;sale&#x27;, true) &amp;&amp; onlyKeys([&#x27;bal&#x27;])
+                        &amp;&amp; request.resource.data.bal &gt;= 0 &amp;&amp; request.resource.data.bal &lt; resource.data.bal);
+    }
+    match /telsales/{id} {
+      allow read: if isOwner()
+                  || (isOff() &amp;&amp; resource.data.officerId == sid())
+                  || (isMgr() &amp;&amp; resource.data.mg == sid());
+      allow create: if isOwner()
+                    || (isOff() &amp;&amp; pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.officerId == sid() &amp;&amp; request.resource.data.by == sid())
+                    || (isMgr() &amp;&amp; pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.mg == sid() &amp;&amp; request.resource.data.by == sid());
+      allow update: if isOwner() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;st&#x27;, &#x27;gat&#x27;, &#x27;gby&#x27;]);
+      allow delete: if isOwner();
+    }
+    match /telcut/{id} {
+      allow read: if isOwner();
+      allow create: if isOwner()
+                    || (isOff() &amp;&amp; pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.officerId == sid() &amp;&amp; request.resource.data.by == sid())
+                    || (isMgr() &amp;&amp; pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.mg == sid() &amp;&amp; request.resource.data.by == sid());
+      allow delete: if isOwner();
+    }
+
+    match /sales/{id} {
+      allow read: if isOwner()
+                  || (isOff() &amp;&amp; resource.data.officerId == sid())
+                  || (isMgr() &amp;&amp; resource.data.mg == sid())
+                  || (isCus() &amp;&amp; resource.data.cid == U().cid)
+                  || granted(resource.data.get(&#x27;cid&#x27;, &#x27;x&#x27;));
+      allow create: if isOwner()
+                    || (isOff() &amp;&amp; pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.officerId == sid() &amp;&amp; request.resource.data.by == sid()
+                        &amp;&amp; (request.resource.data.cid == &#x27;walkin&#x27; || cOff(request.resource.data.cid) == sid()))
+                    || (isMgr() &amp;&amp; pm(&#x27;sale&#x27;, true) &amp;&amp; request.resource.data.mg == sid() &amp;&amp; request.resource.data.by == sid()
+                        &amp;&amp; (request.resource.data.cid == &#x27;walkin&#x27; || cMg(request.resource.data.cid) == sid()));
+      allow update: if isOwner() || (request.resource.data.get(&#x27;payments&#x27;, []).hasAll(resource.data.get(&#x27;payments&#x27;, []))
+                    &amp;&amp; (mine() &amp;&amp; pm(&#x27;pay&#x27;, true) &amp;&amp; onlyKeys([&#x27;payments&#x27;])
+                        &amp;&amp; request.resource.data.payments.size() &gt; resource.data.get(&#x27;payments&#x27;, []).size()));
+      allow delete: if isOwner() &amp;&amp; resource.data.get(&#x27;payments&#x27;, []).size() == 0;
+    }
+    match /acc/{k} {
+      allow read: if isOwner()
+                  || (isOff() &amp;&amp; resource.data.officerId == sid())
+                  || (isMgr() &amp;&amp; resource.data.mg == sid())
+                  || (isCus() &amp;&amp; resource.data.cid == U().cid);
+      allow write: if isOwner();
+    }
+
+    /* ---- ক্রেডিট (ORGET মূল) — ব্লেজ ছাড়া মোড ----
+       অ্যাপ লেখে, কিন্তু রুলস প্রতিটি লেখা মেলায়: টাকা কাটা = প্রাপকের বাড়া, লেনদেন একবার, পিনের হ্যাশ মেলা, লক মানা।
+       পিনের হ্যাশ (cpin) শুধু হিসাবের মালিক পড়তে পারে। */
+    function cAcc() { return isCus() ? &#x27;c_&#x27; + U().cid : (isOwner() ? &#x27;s_owner&#x27; : ((isOff() || isMgr()) ? &#x27;s_&#x27; + sid() : &#x27;none&#x27;)); }
+    function ctxOf(id) { return getAfter(/databases/$(database)/documents/ctx/$(id)).data; }
+    /* ই-কমার্স: অর্ডার কেডিট ও অনুমতি। অনুমতি = মালিক যাকে দেবেন (ecacc/{স্টাফ আইডি}.on == true) */
+    function ecOn() { return (isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/ecacc/$(sid())) &amp;&amp; get(/databases/$(database)/documents/ecacc/$(sid())).data.on == true; }
+    match /creds/{acc} {
+      allow update: if acc.matches(&#x27;^r_.*&#x27;) &amp;&amp; (isOwner() || ((isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/rgrant/$(sid()))))
+        &amp;&amp; request.resource.data.b == resource.data.b - 20 &amp;&amp; request.resource.data.b &gt;= 0
+        &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;])
+        &amp;&amp; getAfter(/databases/$(database)/documents/randoms/$(acc.replace(&#x27;r_&#x27;, &#x27;&#x27;))).data.st == &#x27;verified&#x27;;
+      allow read: if isOwner() || acc == cAcc() || (acc.matches(&#x27;^r_.*&#x27;) &amp;&amp; ((isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/rgrant/$(sid()))));
+      allow create: if isOwner() &amp;&amp; request.resource.data.b == 0 &amp;&amp; request.resource.data.lt == &#x27;&#x27; &amp;&amp; request.resource.data.pf == 0
+                    &amp;&amp; request.resource.data.pl == false &amp;&amp; request.resource.data.ps == false
+                    &amp;&amp; request.resource.data.keys().hasOnly([&#x27;b&#x27;, &#x27;lid&#x27;, &#x27;nm&#x27;, &#x27;t&#x27;, &#x27;pf&#x27;, &#x27;pl&#x27;, &#x27;ps&#x27;, &#x27;lt&#x27;, &#x27;opened&#x27;]);
+      /* মালিক: লক খোলা */
+      allow update: if isOwner() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;pf&#x27;, &#x27;pl&#x27;])
+                    &amp;&amp; request.resource.data.pf == 0 &amp;&amp; request.resource.data.pl == false;
+      /* নিজের: পিন সেট হয়েছে */
+      allow update: if acc == cAcc() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;ps&#x27;])
+                    &amp;&amp; request.resource.data.ps == true;
+      /* নিজের: ভুল পিন গোনা (১ করে বাড়বে, ৩ হলে লক) বা পিন ঠিক হলে শূন্য */
+      allow update: if acc == cAcc() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;pf&#x27;, &#x27;pl&#x27;])
+                    &amp;&amp; ((request.resource.data.pf == 0 &amp;&amp; request.resource.data.pl == false)
+                        || (resource.data.pl == false &amp;&amp; request.resource.data.pf == resource.data.pf + 1
+                            &amp;&amp; request.resource.data.pl == (request.resource.data.pf &gt;= 3)));
+      /* প্রেরক: নিজের থেকে কাটে, কাটার পরিমাণ লেনদেনের সমান */
+      allow update: if acc == cAcc() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;, &#x27;pf&#x27;])
+                    &amp;&amp; request.resource.data.b &gt;= 0
+                    &amp;&amp; resource.data.b - request.resource.data.b == ctxOf(request.resource.data.lt).a
+                    &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+                    &amp;&amp; (ctxOf(request.resource.data.lt).k == &#x27;tr&#x27; || ctxOf(request.resource.data.lt).k == &#x27;ord&#x27;) &amp;&amp; ctxOf(request.resource.data.lt).f == acc
+                    &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* মালিক নিজেকে টপ-আপ */
+      allow update: if acc == cAcc() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+                    &amp;&amp; request.resource.data.b - resource.data.b == ctxOf(request.resource.data.lt).a
+                    &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+                    &amp;&amp; ctxOf(request.resource.data.lt).k == &#x27;top&#x27; &amp;&amp; ctxOf(request.resource.data.lt).t == acc
+                    &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* প্রাপক: শুধু প্রেরকের সাথে একই ব্যাচে বাড়ে, পরিমাণ লেনদেনের সমান */
+      allow update: if acc != cAcc() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+                    &amp;&amp; request.resource.data.b - resource.data.b == ctxOf(request.resource.data.lt).a
+                    &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+                    &amp;&amp; ctxOf(request.resource.data.lt).t == acc &amp;&amp; ctxOf(request.resource.data.lt).f == cAcc()
+                    &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* ভেরিফাই কেডিট পুল: ভেরিফিকেশন ফি জমা; একই ব্যাচে vfee রসিদ থাকতে হবে (নতুন, আগে ছিল না) */
+      allow update: if acc == &#x27;vpool&#x27; &amp;&amp; (isOwner() || ((isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/rgrant/$(sid()))))
+        &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+        &amp;&amp; request.resource.data.b == resource.data.b + 20
+        &amp;&amp; !exists(/databases/$(database)/documents/vfee/$(request.resource.data.lt))
+        &amp;&amp; getAfter(/databases/$(database)/documents/vfee/$(request.resource.data.lt)).data.a == 20;
+      /* ভেরিফাই কেডিট পুল: মালিক মূল হিসাবে নেন (পিনসহ vfm লেনদেনের সমান) */
+      allow update: if acc == &#x27;vpool&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+        &amp;&amp; request.resource.data.b &gt;= 0
+        &amp;&amp; resource.data.b - request.resource.data.b == ctxOf(request.resource.data.lt).a
+        &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+        &amp;&amp; ctxOf(request.resource.data.lt).k == &#x27;vfm&#x27; &amp;&amp; ctxOf(request.resource.data.lt).f == &#x27;vpool&#x27;
+        &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* মালিকের মূল হিসাব: ভেরিফাই কেডিট থেকে জমা (vfm লেনদেনের সমান) */
+      allow update: if acc == &#x27;s_owner&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+        &amp;&amp; request.resource.data.b - resource.data.b == ctxOf(request.resource.data.lt).a
+        &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+        &amp;&amp; (ctxOf(request.resource.data.lt).k == &#x27;vfm&#x27; || ctxOf(request.resource.data.lt).k == &#x27;ordm&#x27;) &amp;&amp; ctxOf(request.resource.data.lt).t == &#x27;s_owner&#x27;
+        &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* অর্ডার কেডিট পুল তৈরি (মালিক, শূন্য থেকে) */
+      allow create: if acc == &#x27;ordpool&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.b == 0 &amp;&amp; request.resource.data.lt == &#x27;&#x27;
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;b&#x27;, &#x27;nm&#x27;, &#x27;t&#x27;, &#x27;lt&#x27;, &#x27;opened&#x27;]);
+      /* অর্ডার কেডিট পুল: মালিক মূল হিসাবে নেন (ordm লেনদেনের সমান) */
+      allow update: if acc == &#x27;ordpool&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+        &amp;&amp; request.resource.data.b &gt;= 0
+        &amp;&amp; resource.data.b - request.resource.data.b == ctxOf(request.resource.data.lt).a
+        &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+        &amp;&amp; ctxOf(request.resource.data.lt).k == &#x27;ordm&#x27; &amp;&amp; ctxOf(request.resource.data.lt).f == &#x27;ordpool&#x27;
+        &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* অর্ডার কেডিট পুল: বাতিলে ফেরত (ordr লেনদেনের সমান), মালিক বা অনুমতিপ্রাপ্ত স্টাফ */
+      allow update: if acc == &#x27;ordpool&#x27; &amp;&amp; (isOwner() || ((isOff() || isMgr()) &amp;&amp; ecOn())) &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+        &amp;&amp; request.resource.data.b &gt;= 0
+        &amp;&amp; resource.data.b - request.resource.data.b == ctxOf(request.resource.data.lt).a
+        &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+        &amp;&amp; ctxOf(request.resource.data.lt).k == &#x27;ordr&#x27; &amp;&amp; ctxOf(request.resource.data.lt).f == &#x27;ordpool&#x27;
+        &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* কাস্টমারের হিসাবে বাতিলের ফেরত (ordr লেনদেনের সমান) */
+      allow update: if acc.matches(&#x27;^c_.*&#x27;) &amp;&amp; (isOwner() || ((isOff() || isMgr()) &amp;&amp; ecOn())) &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;b&#x27;, &#x27;lt&#x27;])
+        &amp;&amp; request.resource.data.b - resource.data.b == ctxOf(request.resource.data.lt).a
+        &amp;&amp; ctxOf(request.resource.data.lt).id == request.resource.data.lt
+        &amp;&amp; ctxOf(request.resource.data.lt).k == &#x27;ordr&#x27; &amp;&amp; ctxOf(request.resource.data.lt).t == acc
+        &amp;&amp; ctxOf(request.resource.data.lt).by == request.auth.uid;
+      /* ভেরিফাই কেডিট পুল তৈরি (মালিক, শূন্য থেকে) */
+      allow create: if acc == &#x27;vpool&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.b == 0 &amp;&amp; request.resource.data.lt == &#x27;&#x27;
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;b&#x27;, &#x27;nm&#x27;, &#x27;t&#x27;, &#x27;lt&#x27;, &#x27;opened&#x27;]);
+      allow delete: if false;
+    }
+    /* ভেরিফাই ফি রসিদ: শুধু মালিক পড়ে; তৈরি হয় কেবল র‍্যান্ডম ভেরিফাইয়ের ব্যাচে (pending থেকে verified) */
+    match /vfee/{vid} {
+      allow read: if isOwner();
+      allow create: if (isOwner() || ((isOff() || isMgr()) &amp;&amp; exists(/databases/$(database)/documents/rgrant/$(sid()))))
+        &amp;&amp; request.resource.data.id == vid &amp;&amp; request.resource.data.a == 20
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;uid&#x27;, &#x27;nm&#x27;, &#x27;by&#x27;, &#x27;ms&#x27;, &#x27;a&#x27;])
+        &amp;&amp; request.resource.data.uid is string
+        &amp;&amp; get(/databases/$(database)/documents/randoms/$(request.resource.data.uid)).data.st == &#x27;pending&#x27;
+        &amp;&amp; getAfter(/databases/$(database)/documents/randoms/$(request.resource.data.uid)).data.st == &#x27;verified&#x27;;
+      allow update, delete: if false;
+    }
+    match /cpin/{acc} {
+      allow read: if acc == cAcc();
+      allow create, update: if acc == cAcc() &amp;&amp; request.resource.data.keys().hasOnly([&#x27;salt&#x27;, &#x27;h&#x27;, &#x27;at&#x27;])
+                            &amp;&amp; request.resource.data.h.size() == 64 &amp;&amp; request.resource.data.salt.size() == 32;
+      allow delete: if false;
+    }
+    match /credidx/{lid} {
+      allow get: if hasU();
+      allow list: if false;
+      allow create, update, delete: if isOwner();
+    }
+    /* পণ্যের ছবি (সর্বোচ্চ ৫টি): ডকুমেন্ট আইডি = পণ্য আইডি_নম্বর। কাস্টমার শুধু ই-কমার্স পণ্যের ছবি দেখে */
+    match /pimg/{pim} {
+      allow read: if isOwner() || isOff() || isMgr() || (isCus() &amp;&amp; get(/databases/$(database)/documents/products/$(resource.data.pid)).data.ec == true);
+      allow create, update: if (isOwner() || ((isOff() || isMgr()) &amp;&amp; pm(&#x27;padd&#x27;, false)))
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;pid&#x27;, &#x27;n&#x27;, &#x27;d&#x27;, &#x27;by&#x27;, &#x27;at&#x27;])
+        &amp;&amp; request.resource.data.pid is string &amp;&amp; request.resource.data.n is int &amp;&amp; request.resource.data.n &gt;= 1 &amp;&amp; request.resource.data.n &lt;= 5
+        &amp;&amp; request.resource.data.d is string &amp;&amp; request.resource.data.d.size() &lt;= 700000
+        &amp;&amp; request.resource.data.by == request.auth.uid &amp;&amp; request.resource.data.at == request.time;
+      allow delete: if isOwner() || ((isOff() || isMgr()) &amp;&amp; pm(&#x27;padd&#x27;, false));
+    }
+    /* ই-কমার্স অর্ডার: কাস্টমার নিজের অর্ডার পড়ে ও দেয় (অর্ডার কেডিট দিয়ে); মালিক ও অনুমতিপ্রাপ্ত স্টাফ পড়ে ও ধাপ বদলায় */
+    match /orders/{oid} {
+      allow read: if isOwner() || (isCus() &amp;&amp; resource.data.cid == U().cid) || ((isOff() || isMgr()) &amp;&amp; ecOn());
+      allow create: if isCus() &amp;&amp; request.resource.data.id == oid &amp;&amp; request.resource.data.cid == U().cid
+        &amp;&amp; request.resource.data.st == &#x27;pending&#x27; &amp;&amp; request.resource.data.at == request.time
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;cid&#x27;, &#x27;cn&#x27;, &#x27;cph&#x27;, &#x27;caddr&#x27;, &#x27;pid&#x27;, &#x27;pn&#x27;, &#x27;pp&#x27;, &#x27;st&#x27;, &#x27;trk&#x27;, &#x27;at&#x27;])
+        &amp;&amp; request.resource.data.pp is number &amp;&amp; request.resource.data.pp &gt; 0
+        &amp;&amp; get(/databases/$(database)/documents/products/$(request.resource.data.pid)).data.ec == true
+        &amp;&amp; get(/databases/$(database)/documents/products/$(request.resource.data.pid)).data.sell == request.resource.data.pp;
+      allow update: if (isOwner() || ((isOff() || isMgr()) &amp;&amp; ecOn()))
+        &amp;&amp; request.resource.data.diff(resource.data).affectedKeys().hasOnly([&#x27;st&#x27;, &#x27;trk&#x27;, &#x27;bn&#x27;])
+        &amp;&amp; ((resource.data.st == &#x27;pending&#x27; &amp;&amp; request.resource.data.st == &#x27;confirmed&#x27;)
+          || (resource.data.st == &#x27;confirmed&#x27; &amp;&amp; request.resource.data.st == &#x27;packed&#x27;)
+          || (resource.data.st == &#x27;packed&#x27; &amp;&amp; request.resource.data.st == &#x27;way&#x27;)
+          || (resource.data.st == &#x27;way&#x27; &amp;&amp; request.resource.data.st == &#x27;delivered&#x27;)
+          || (resource.data.st == &#x27;pending&#x27; &amp;&amp; request.resource.data.st == &#x27;cancelled&#x27;
+              &amp;&amp; getAfter(/databases/$(database)/documents/ctx/$(&#x27;R&#x27; + oid)).data.k == &#x27;ordr&#x27;));
+      allow delete: if false;
+    }
+    /* ই-কমার্স এক্সেস: মালিক সেট করেন; অনুমতিপ্রাপ্ত স্টাফ নিজেরটা পড়ে */
+    match /ecacc/{eid} {
+      allow read: if isOwner() || ((isOff() || isMgr()) &amp;&amp; eid == sid());
+      allow write: if isOwner();
+    }
+    match /ctx/{id} {
+      allow read: if isOwner() || resource.data.f == cAcc() || resource.data.t == cAcc();
+      allow list: if false;
+      allow create: if request.resource.data.id == id
+        &amp;&amp; request.resource.data.by == request.auth.uid
+        &amp;&amp; request.resource.data.a is int &amp;&amp; request.resource.data.a &gt; 0 &amp;&amp; request.resource.data.a &lt;= 1000000
+        &amp;&amp; request.resource.data.at == request.time
+        &amp;&amp; request.resource.data.ref.size() &lt;= 8
+        &amp;&amp; request.resource.data.keys().hasOnly([&#x27;id&#x27;, &#x27;k&#x27;, &#x27;f&#x27;, &#x27;t&#x27;, &#x27;fl&#x27;, &#x27;tl&#x27;, &#x27;fn&#x27;, &#x27;tn&#x27;, &#x27;a&#x27;, &#x27;ref&#x27;, &#x27;by&#x27;, &#x27;at&#x27;, &#x27;ph&#x27;])
+        &amp;&amp; (
+          (request.resource.data.k == &#x27;ordm&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.f == &#x27;ordpool&#x27; &amp;&amp; request.resource.data.t == &#x27;s_owner&#x27;
+            &amp;&amp; request.resource.data.ph == get(/databases/$(database)/documents/cpin/s_owner).data.h
+            &amp;&amp; get(/databases/$(database)/documents/creds/s_owner).data.pl == false)
+          ||
+          (request.resource.data.k == &#x27;ordr&#x27; &amp;&amp; (isOwner() || ((isOff() || isMgr()) &amp;&amp; ecOn()))
+            &amp;&amp; request.resource.data.f == &#x27;ordpool&#x27; &amp;&amp; request.resource.data.t.matches(&#x27;^c_.*&#x27;)
+            &amp;&amp; request.resource.data.id == &#x27;R&#x27; + request.resource.data.ref
+            &amp;&amp; getAfter(/databases/$(database)/documents/orders/$(request.resource.data.ref)).data.st == &#x27;cancelled&#x27;
+            &amp;&amp; getAfter(/databases/$(database)/documents/orders/$(request.resource.data.ref)).data.pp == request.resource.data.a
+            &amp;&amp; &#x27;c_&#x27; + getAfter(/databases/$(database)/documents/orders/$(request.resource.data.ref)).data.cid == request.resource.data.t)
+          ||
+          (request.resource.data.k == &#x27;vfm&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.f == &#x27;vpool&#x27; &amp;&amp; request.resource.data.t == &#x27;s_owner&#x27;
+            &amp;&amp; request.resource.data.ph == get(/databases/$(database)/documents/cpin/s_owner).data.h
+            &amp;&amp; get(/databases/$(database)/documents/creds/s_owner).data.pl == false)
+          ||
+          (request.resource.data.k != &#x27;vfm&#x27; &amp;&amp; request.resource.data.k != &#x27;ordm&#x27; &amp;&amp; request.resource.data.k != &#x27;ordr&#x27;
+            &amp;&amp; request.resource.data.ph == get(/databases/$(database)/documents/cpin/$(request.resource.data.f)).data.h
+            &amp;&amp; get(/databases/$(database)/documents/creds/$(request.resource.data.f)).data.pl == false
+            &amp;&amp; ((request.resource.data.k == &#x27;tr&#x27; &amp;&amp; request.resource.data.f == cAcc() &amp;&amp; request.resource.data.t != cAcc()
+                  &amp;&amp; (!(isOff() || isMgr()) || get(/databases/$(database)/documents/creds/$(request.resource.data.t)).data.t != &#x27;staff&#x27;)
+                  &amp;&amp; (!isOwner() || get(/databases/$(database)/documents/creds/$(request.resource.data.t)).data.t != &#x27;owner&#x27;))
+                || (request.resource.data.k == &#x27;top&#x27; &amp;&amp; isOwner() &amp;&amp; request.resource.data.f == &#x27;s_owner&#x27;)
+                || (request.resource.data.k == &#x27;ord&#x27; &amp;&amp; isCus() &amp;&amp; request.resource.data.f == cAcc() &amp;&amp; request.resource.data.t == &#x27;ordpool&#x27;
+                    &amp;&amp; getAfter(/databases/$(database)/documents/orders/$(request.resource.data.id)).data.cid == U().cid
+                    &amp;&amp; getAfter(/databases/$(database)/documents/orders/$(request.resource.data.id)).data.pp == request.resource.data.a
+                    &amp;&amp; getAfter(/databases/$(database)/documents/orders/$(request.resource.data.id)).data.st == &#x27;pending&#x27;)))
+        );
+      allow update, delete: if false;
+    }
+
+  }
+}</pre>
+</main>
+<script>
+(function () {
+  var box = document.getElementById('rules'), msg = document.getElementById('msg');
+  function select() { var r = document.createRange(); r.selectNodeContents(box); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); }
+  document.getElementById('sel').addEventListener('click', function () { select(); msg.textContent = 'সিলেক্ট হয়েছে। এখন কপি করুন।'; });
+  document.getElementById('cp').addEventListener('click', function () {
+    var text = box.textContent;
+    function ok() { msg.textContent = 'কপি হয়েছে ✓ এখন Firebase Console → Firestore → Rules এ পেস্ট করে Publish করুন।'; }
+    function fallback() { select(); try { ok2 = document.execCommand('copy'); } catch (e) { ok2 = false; } msg.textContent = ok2 ? 'কপি হয়েছে ✓' : 'কপি হয়নি। সিলেক্ট করা লেখাটি নিজে কপি করুন।'; }
+    var ok2 = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else { fallback(); }
+  });
+})();
+</script>
+</body>
+</html>
