@@ -780,7 +780,8 @@ function startWatch() {
     W.push(FB.watchDoc('customers/' + me.cid, d => { D.c = d ? [d] : []; SY.c = {}; D.c.forEach(x => SY.c[x.id] = JSON.stringify(x)); rr(); }, () => { }));
     wcol('s', 'sales', [['cid', '==', me.cid]], () => D.s.sort((a, b) => (b.ts || 0) - (a.ts || 0)));
     W.push(FB.watch('acc', [['cid', '==', me.cid]], docs => { ACC = {}; docs.forEach(d => ACC[d.id] = d.at || 1); rr(); }, () => { }));
-    W.push(FB.watch('products', FEAT.shop ? [] : [['ec', '==', true]], docs => { D.p = docs; window.ecPErr = null; window.ecPLoaded = true; rr(); }, e => { window.ecPErr = (e && (e.code || e.message)) || 'unknown'; console.warn('products', e); rr(); })); ECO = []; W.push(FB.watch('orders', [['cid', '==', me.cid]], docs => { ECO = docs; rr(); }, () => { })); ECB = null; W.push(FB.watchDoc('creds/c_' + me.cid, d => { ECB = d; rr(); }, () => { }));
+    W.push(FB.watch('products', FEAT.shop ? [] : [['ec', '==', true]], docs => { D.p = docs; window.ecPErr = null; window.ecPLoaded = true; rr(); }, e => { window.ecPErr = (e && (e.code || e.message)) || 'unknown'; console.warn('products', e); rr(); }));
+    setTimeout(async () => { if (window.ecPLoaded || !isC()) return; try { const d = await withTimeout(FB.getDocs('products', [['ec', '==', true]]), 15000, 'timeout'); if (!window.ecPLoaded) { D.p = d; window.ecPErr = null; window.ecPLoaded = true; rr(); } } catch (e) { if (!window.ecPLoaded) { window.ecPErr = 'সরাসরি পড়া যায়নি: ' + ((e && (e.code || e.message)) || 'unknown'); window.ecPLoaded = true; rr(); } } }, 8000); ECO = []; W.push(FB.watch('orders', [['cid', '==', me.cid]], docs => { ECO = docs; rr(); }, () => { })); ECB = null; W.push(FB.watchDoc('creds/c_' + me.cid, d => { ECB = d; rr(); }, () => { }));
   }
 }
 function loadDocs(cid) {
@@ -3689,7 +3690,7 @@ const ecRowBox = inner => `<div class="k" style="margin:6px 0;text-align:left">$
 /* কাস্টমার: হোম = ই-কমার্স পণ্য */
 function ecHomeC() {
   const bal = ECB ? (+ECB.b || 0) : 0;
-  return `<p class="mut" style="font-size:12px">যাচাই: সংস্করণ 19-12 ০১:১০ · ডাটা: ${esc(window.__SHOP || 'মূল ORGET')} · সার্ভার থেকে পণ্য: ${D.p.length} · ক্যাশ: ${(window.__fc || {}).products === true ? 'হ্যাঁ' : (window.__fc || {}).products === false ? 'না' : '?'}${window.ecPErr ? ' · ত্রুটি: ' + esc(String(window.ecPErr)) : ''}</p><div class="bar"><input id="hq" type="search" placeholder="পণ্য খুঁজুন (নাম, কোড বা ক্যাটাগরি)" value="${esc(hq)}" oninput="hq=this.value;$('#hlst').innerHTML=shopList()"></div><div id="hlst">${shopList()}</div>`;
+  return `<p class="mut" style="font-size:12px">যাচাই: সংস্করণ 19-12 ০১:১০ · ডাটা: ${esc(window.__SHOP || 'মূল ORGET')} · সার্ভার থেকে পণ্য: ${D.p.length} · ক্যাশ: ${(window.__fc || {}).products === true ? 'হ্যাঁ' : (window.__fc || {}).products === false ? 'না' : '?'} · শোনা: ${window.ecPLoaded ? 'হ্যাঁ' : 'না'}${window.ecPErr ? ' · ত্রুটি: ' + esc(String(window.ecPErr)) : ''}</p><div class="bar"><input id="hq" type="search" placeholder="পণ্য খুঁজুন (নাম, কোড বা ক্যাটাগরি)" value="${esc(hq)}" oninput="hq=this.value;$('#hlst').innerHTML=shopList()"></div><div id="hlst">${shopList()}</div>`;
 }
 
 /* কাস্টমার: লেনদেন পাতায় নিজের অর্ডার (নিশ্চিত হওয়ার পর থেকে) */
