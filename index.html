@@ -178,7 +178,7 @@ window.LOGO="logo.jpg";
     if (!cfg || /YOUR_/.test(cfg.apiKey + cfg.projectId)) throw new Error('firebase-config.js এ আপনার Firebase তথ্য বসানো হয়নি');
     const app = AP.initializeApp(cfg, window.__ROUTE ? 'r_' + window.__ROUTE : undefined), auth = AU.getAuth(app);
     // ক্যাশ ফোনের ডিস্কেও জমা থাকে: ৩০ মিনিটের মধ্যে আবার খুললে শুধু বদলানো ডকুমেন্টই রিড গোনা হয়। না চললে মেমরি ক্যাশে নামবে
-    const mk = id => { try { return S.initializeFirestore(app, { localCache: S.persistentLocalCache({ tabManager: S.persistentMultipleTabManager(), cacheSizeBytes: 157286400 }) }, id); } catch (e) { try { return S.initializeFirestore(app, { localCache: S.memoryLocalCache() }, id); } catch (e2) { return S.getFirestore(app, id); } } };
+    const mk = id => { try { return S.initializeFirestore(app, { experimentalAutoDetectLongPolling: true, localCache: S.persistentLocalCache({ tabManager: S.persistentMultipleTabManager(), cacheSizeBytes: 157286400 }) }, id); } catch (e) { try { return S.initializeFirestore(app, { experimentalAutoDetectLongPolling: true, localCache: S.memoryLocalCache() }, id); } catch (e2) { return S.getFirestore(app, id); } } };
     const sleepErr = ms => new Promise((_, r) => setTimeout(() => r({ code: 'timeout' }), ms));
     let db = null;
     // ডাটাবেসের নাম "(default)" বা "default" যেটাই হোক, যেটা পাওয়া যায় সেটা ব্যবহার হবে
@@ -3690,7 +3690,7 @@ const ecRowBox = inner => `<div class="k" style="margin:6px 0;text-align:left">$
 /* কাস্টমার: হোম = ই-কমার্স পণ্য */
 function ecHomeC() {
   const bal = ECB ? (+ECB.b || 0) : 0;
-  return `<p class="mut" style="font-size:12px">যাচাই: সংস্করণ 19-12 ০১:৩০ · ডাটা: ${esc(window.__SHOP || 'মূল ORGET')} · সার্ভার থেকে পণ্য: ${D.p.length} · ক্যাশ: ${(window.__fc || {}).products === true ? 'হ্যাঁ' : (window.__fc || {}).products === false ? 'না' : '?'} · শোনা: ${window.ecPLoaded ? 'হ্যাঁ' : 'না'} · লিসনার: ${Object.keys(window.__fc || {}).join(',') || 'কোনোটি না'} · সরাসরি: ${window.ecFb || 'অপেক্ষায়'}${window.ecPErr ? ' · ত্রুটি: ' + esc(String(window.ecPErr)) : ''}</p><div class="bar"><input id="hq" type="search" placeholder="পণ্য খুঁজুন (নাম, কোড বা ক্যাটাগরি)" value="${esc(hq)}" oninput="hq=this.value;$('#hlst').innerHTML=shopList()"></div><div id="hlst">${shopList()}</div>`;
+  return `<p class="mut" style="font-size:12px">যাচাই: সংস্করণ 19-12 ০১:৫০ · ডাটা: ${esc(window.__SHOP || 'মূল ORGET')} · সার্ভার থেকে পণ্য: ${D.p.length} · ক্যাশ: ${(window.__fc || {}).products === true ? 'হ্যাঁ' : (window.__fc || {}).products === false ? 'না' : '?'} · শোনা: ${window.ecPLoaded ? 'হ্যাঁ' : 'না'} · লিসনার: ${Object.keys(window.__fc || {}).join(',') || 'কোনোটি না'} · সরাসরি: ${window.ecFb || 'অপেক্ষায়'}${window.ecPErr ? ' · ত্রুটি: ' + esc(String(window.ecPErr)) : ''}</p><div class="bar"><input id="hq" type="search" placeholder="পণ্য খুঁজুন (নাম, কোড বা ক্যাটাগরি)" value="${esc(hq)}" oninput="hq=this.value;$('#hlst').innerHTML=shopList()"></div><div id="hlst">${shopList()}</div>`;
 }
 
 /* কাস্টমার: লেনদেন পাতায় নিজের অর্ডার (নিশ্চিত হওয়ার পর থেকে) */
