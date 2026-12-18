@@ -3689,7 +3689,7 @@ const ecRowBox = inner => `<div class="k" style="margin:6px 0;text-align:left">$
 /* কাস্টমার: হোম = ই-কমার্স পণ্য */
 function ecHomeC() {
   const bal = ECB ? (+ECB.b || 0) : 0;
-  return `<div class="bar"><input id="hq" type="search" placeholder="পণ্য খুঁজুন (নাম, কোড বা ক্যাটাগরি)" value="${esc(hq)}" oninput="hq=this.value;$('#hlst').innerHTML=shopList()"></div><div id="hlst">${shopList()}</div>`;
+  return `<p class="mut" style="font-size:12px">যাচাই: সংস্করণ 19-12 ০১:১০ · ডাটা: ${esc(window.__SHOP || 'মূল ORGET')} · সার্ভার থেকে পণ্য: ${D.p.length}${window.ecPErr ? ' · ত্রুটি: ' + esc(String(window.ecPErr)) : ''}</p><div class="bar"><input id="hq" type="search" placeholder="পণ্য খুঁজুন (নাম, কোড বা ক্যাটাগরি)" value="${esc(hq)}" oninput="hq=this.value;$('#hlst').innerHTML=shopList()"></div><div id="hlst">${shopList()}</div>`;
 }
 
 /* কাস্টমার: লেনদেন পাতায় নিজের অর্ডার (নিশ্চিত হওয়ার পর থেকে) */
