@@ -780,7 +780,7 @@ function startWatch() {
     W.push(FB.watchDoc('customers/' + me.cid, d => { D.c = d ? [d] : []; SY.c = {}; D.c.forEach(x => SY.c[x.id] = JSON.stringify(x)); rr(); }, () => { }));
     wcol('s', 'sales', [['cid', '==', me.cid]], () => D.s.sort((a, b) => (b.ts || 0) - (a.ts || 0)));
     W.push(FB.watch('acc', [['cid', '==', me.cid]], docs => { ACC = {}; docs.forEach(d => ACC[d.id] = d.at || 1); rr(); }, () => { }));
-    W.push(FB.watch('products', FEAT.shop ? [] : [['ec', '==', true]], docs => { D.p = docs; rr(); }, () => { })); ECO = []; W.push(FB.watch('orders', [['cid', '==', me.cid]], docs => { ECO = docs; rr(); }, () => { })); ECB = null; W.push(FB.watchDoc('creds/c_' + me.cid, d => { ECB = d; rr(); }, () => { }));
+    W.push(FB.watch('products', FEAT.shop ? [] : [['ec', '==', true]], docs => { D.p = docs; window.ecPErr = null; rr(); }, e => { window.ecPErr = (e && (e.code || e.message)) || 'unknown'; console.warn('products', e); rr(); })); ECO = []; W.push(FB.watch('orders', [['cid', '==', me.cid]], docs => { ECO = docs; rr(); }, () => { })); ECB = null; W.push(FB.watchDoc('creds/c_' + me.cid, d => { ECB = d; rr(); }, () => { }));
   }
 }
 function loadDocs(cid) {
@@ -2672,6 +2672,7 @@ const ordBtn = p => {
 };
 const pcard = p => { const sd = pSold(p); return `<div class="pc" data-a="${isC() ? 'ppOpen' : 'openP'}" data-id="${esc(p.id)}">${pImg(p, 'pci')}<div class="pn">${esc(p.name)}</div><div class="pp">${tk(p.sell)}</div>${p.code ? `<small class="mut">কোড ${esc(p.code)}</small>` : ''}<small class="ok">স্টকে ${bnN(p.qty)} পিস</small>${sd != null && sd > 0 ? `<small class="mut">${bnN(sd)} পিস বিক্রি হয়েছে</small>` : ''}${contactBtns(p)}${ordBtn(p)}</div>`; };
 const shopList = () => {
+  if (isC() && window.ecPErr && !D.p.length) return `<p class="bad">পণ্যের তালিকা লোড হয়নি (কোড: ${esc(String(window.ecPErr))})। অ্যাপ থেকে লগআউট করে আবার লগইন করুন। এখনও হলে এই কোডটি জানান।</p>`;
   const q = hq.trim(), L = D.p.filter(p => ((+p.qty || 0) > 0 || isC()) && p.cat != 'tl' && (!isC() || p.ec === true) && pMatch(p, q)), by = {};
   L.forEach(p => (by[p.cat] = by[p.cat] || []).push(p));
   const ks = catKeys().filter(k => k !== 'tl' && (!q || by[k]));
