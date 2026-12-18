@@ -780,7 +780,7 @@ function startWatch() {
     W.push(FB.watchDoc('customers/' + me.cid, d => { D.c = d ? [d] : []; SY.c = {}; D.c.forEach(x => SY.c[x.id] = JSON.stringify(x)); rr(); }, () => { }));
     wcol('s', 'sales', [['cid', '==', me.cid]], () => D.s.sort((a, b) => (b.ts || 0) - (a.ts || 0)));
     W.push(FB.watch('acc', [['cid', '==', me.cid]], docs => { ACC = {}; docs.forEach(d => ACC[d.id] = d.at || 1); rr(); }, () => { }));
-    W.push(FB.watch('products', FEAT.shop ? [] : [['ec', '==', true]], docs => { D.p = docs; window.ecPErr = null; rr(); }, e => { window.ecPErr = (e && (e.code || e.message)) || 'unknown'; console.warn('products', e); rr(); })); ECO = []; W.push(FB.watch('orders', [['cid', '==', me.cid]], docs => { ECO = docs; rr(); }, () => { })); ECB = null; W.push(FB.watchDoc('creds/c_' + me.cid, d => { ECB = d; rr(); }, () => { }));
+    W.push(FB.watch('products', FEAT.shop ? [] : [['ec', '==', true]], docs => { D.p = docs; window.ecPErr = null; window.ecPLoaded = true; rr(); }, e => { window.ecPErr = (e && (e.code || e.message)) || 'unknown'; console.warn('products', e); rr(); })); ECO = []; W.push(FB.watch('orders', [['cid', '==', me.cid]], docs => { ECO = docs; rr(); }, () => { })); ECB = null; W.push(FB.watchDoc('creds/c_' + me.cid, d => { ECB = d; rr(); }, () => { }));
   }
 }
 function loadDocs(cid) {
@@ -1049,7 +1049,7 @@ function trackLogin() {
 const loginRows = c => `<div class="row"><span>শেষ লগইন</span><b>${c.ll ? fmtAt(c.ll) : 'এখনো ঢোকেনি'}</b></div><div class="row"><span>মোট লগইন</span><b>${bnN(c.lc || 0)} বার</b></div>`;
 const loginList = () => {
   const L = D.c.filter(c => c.ll).sort((a, b) => b.ll - a.ll), N = D.c.filter(c => !c.ll).sort((a, b) => a.loan > b.loan ? 1 : -1);
-  const row = c => `<div class="it" data-a="lpOpen" data-id="${esc(c.id)}"><div>${esc(dn(c))}<br><small>লোন ${esc(c.loan)}</small></div><div style="text-align:right">${c.ll ? `<b>${fmtAt(c.ll)}</b><br><small>${bnN(c.lc || 0)} বার</small>` : '<small class="bad">ঢোকেনি</small>'}</div></div>`;
+  const row = c => `<div class="it" data-a="loginOpen" data-id="${esc(c.id)}"><div>${esc(dn(c))}<br><small>লোন ${esc(c.loan)}</small></div><div style="text-align:right">${c.ll ? `<b>${fmtAt(c.ll)}</b><br><small>${bnN(c.lc || 0)} বার</small>` : '<small class="bad">ঢোকেনি</small>'}</div></div>`;
   return `<h3>লগইন তালিকা</h3><div class="g"><div class="k"><b>${bnN(L.length)} জন</b>ঢুকেছে</div><div class="k"><b>${bnN(N.length)} জন</b>এখনো ঢোকেনি</div></div><p class="mut">গণনা এই আপডেট থেকে শুরু। আগে যারা ঢুকেছে তারা পরের বার ঢুকলে এখানে আসবে।</p>` + (L.length ? '<h2 style="font-size:16px">ঢুকেছে (সাম্প্রতিক আগে)</h2>' + L.map(row).join('') : '') + (N.length ? '<h2 style="font-size:16px">এখনো ঢোকেনি</h2>' + N.map(row).join('') : '') + '<div class="r"><button class="g2" data-a="x">বন্ধ</button></div>';
 };
 const seenOf = n => { const id = noteId(n), S = D.c.filter(c => (c.ns || []).includes(id)); return { S, N: D.c.filter(c => !(c.ns || []).includes(id)) }; };
@@ -2672,6 +2672,7 @@ const ordBtn = p => {
 };
 const pcard = p => { const sd = pSold(p); return `<div class="pc" data-a="${isC() ? 'ppOpen' : 'openP'}" data-id="${esc(p.id)}">${pImg(p, 'pci')}<div class="pn">${esc(p.name)}</div><div class="pp">${tk(p.sell)}</div>${p.code ? `<small class="mut">কোড ${esc(p.code)}</small>` : ''}<small class="ok">স্টকে ${bnN(p.qty)} পিস</small>${sd != null && sd > 0 ? `<small class="mut">${bnN(sd)} পিস বিক্রি হয়েছে</small>` : ''}${contactBtns(p)}${ordBtn(p)}</div>`; };
 const shopList = () => {
+  if (isC() && window.__SHOP && !window.__ROUTE && window.ecPLoaded && !D.p.length) return '<div class="k"><b>এই ফোনে পুরোনো শোরুম সেটিং আছে</b><p class="mut">মূল ORGET-এর পণ্য দেখতে নিচের বোতামে চাপুন।</p><button class="g2" data-a="ecMainReset">মূল ORGET-এ ফিরুন</button></div>';
   if (isC() && window.ecPErr && !D.p.length) return `<p class="bad">পণ্যের তালিকা লোড হয়নি (কোড: ${esc(String(window.ecPErr))})। অ্যাপ থেকে লগআউট করে আবার লগইন করুন। এখনও হলে এই কোডটি জানান।</p>`;
   const q = hq.trim(), L = D.p.filter(p => ((+p.qty || 0) > 0 || isC()) && p.cat != 'tl' && (!isC() || p.ec === true) && pMatch(p, q)), by = {};
   L.forEach(p => (by[p.cat] = by[p.cat] || []).push(p));
@@ -3162,7 +3163,7 @@ function render() {
 const CR_ON = () => !window.__SHOP && ROUTE !== 'tech';
 const crAcc = () => isC() ? 'c_' + me.cid : 's_' + mySid();
 const crMs = x => (x && typeof x.toMillis == 'function') ? x.toMillis() : (x && x.seconds ? x.seconds * 1000 : (+x || 0));
-const rndTileBtn = () => rndCan() ? '<button data-a="rndOpen"><i>👤</i>র‍্যান্ডম ইউজার<small>খোলা, ভেরিফাই, লগইন</small></button>' : '';
+const rndTileBtn = () => rndCan() ? '<button data-a="rndList"><i>👤</i>র‍্যান্ডম ইউজার<small>খোলা, ভেরিফাই, লগইন</small></button>' : '';
 const rndPageV = () => '<div class="bar"><button class="g2" data-a="crBack">← ফিরে যান</button></div>' + rndV();
 const crTileBtn = () => (CR_ON() && canAct()) ? '<button data-a="crOpen"><i>💳</i>ক্রেডিট<small>ব্যালেন্স, পাঠানো, রেকর্ড</small></button>' : '';
 let crSt = { loaded: false };
@@ -3807,7 +3808,7 @@ async function refpubBackfill() {
 async function ecFlag(id) {
   if (!isA()) return;
   const p = (D.p || []).find(x => x.id == id); if (!p) return;
-  try { await FB.update('products/' + id, { ec: p.ec !== true }); } catch (e) { alert('বদলানো যায়নি: ' + (e.code || e.message)); }
+  try { await FB.update('products/' + id, { ec: p.ec !== true }); alert((p.ec !== true ? 'হোম পেজে পাঠানো হয়েছে' : 'হোম পেজ থেকে সরানো হয়েছে') + (window.__SHOP ? ' (শোরুম: ' + window.__SHOP + ')' : ' (মূল ORGET)')); } catch (e) { alert('বদলানো যায়নি: ' + (e.code || e.message)); }
 }
 /* মালিক: স্টাফের এক্সেস চালু / বন্ধ */
 async function ecTog(sid) {
@@ -4380,7 +4381,7 @@ const A = {
     if (!d.open) d.showModal();
   },
   loginPanel: () => { const d = $('#dlg'); d.innerHTML = loginList(); if (!d.open) d.showModal(); },
-  lpOpen: id => { A.x(); A.openC(id); },
+  loginOpen: id => { A.x(); A.openC(id); },
   ntSeen: i => { const n = (NTO || [])[+i]; if (!n) return; const z = seenOf(n), nm = c => `<div class="row"><span>${esc(dn(c))}</span><small>লোন ${esc(c.loan)}</small></div>`, d = $('#dlg');
     d.innerHTML = `<h3>${esc(n.t || (n.x || '').slice(0, 30) || 'নোটিশ')}</h3><div class="g"><div class="k"><b>${bnN(z.S.length)} জন</b>দেখেছে</div><div class="k"><b>${bnN(z.N.length)} জন</b>দেখেনি</div></div><p class="mut">কাস্টমার লেনদেন পাতা খুললে নোটিশ দেখা ধরা হয়। লেখা বা ছবি বদলালে গণনা নতুন করে শুরু হয়।</p>` + (z.S.length ? '<h2 style="font-size:16px">দেখেছে</h2>' + z.S.map(nm).join('') : '') + (z.N.length ? '<h2 style="font-size:16px">দেখেনি</h2>' + z.N.map(nm).join('') : '') + '<div class="r"><button class="g2" data-a="noticePanel">← পিছনে</button></div>'; },
   ntSave: async () => { const items = NTO.slice(0, 5); if (JSON.stringify(items).length > 900000) { alert('ছবি বেশি বড় হয়ে গেছে। কিছু নোটিশের ছবি বদলে ছোট ছবি দিন।'); return false; } await FB.set('meta/notice', { items, home: NTH, v: Date.now() }); },
@@ -4506,7 +4507,7 @@ const A = {
   custSet: () => { A.x(); view = { t: 'crset' }; render(); scrollTo(0, 0); },
   crOpen: async () => { if (!CR_ON() || !canAct()) return; view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
   crBack: () => { view = null; render(); scrollTo(0, 0); },
-  rndOpen: () => { if (!rndCan()) return; view = { t: 'rndL' }; render(); scrollTo(0, 0); },
+  rndList: () => { if (!rndCan()) return; view = { t: 'rndL' }; render(); scrollTo(0, 0); },
   crSend: () => crSendForm(),
   crTopUp: () => crTopUpForm(),
   vpOpen: () => { if (!isA() || !CR_ON()) return; view = { t: 'vp' }; vpSt = { st: 'loading' }; render(); scrollTo(0, 0); vpLoad(); },
@@ -4523,6 +4524,7 @@ const A = {
   ecAdv: arg => ecAdv(arg),
   ecCancel: id => ecCancel(id),
   ecFlag: id => ecFlag(id),
+  ecMainReset: () => { setActive(''); location.reload(); },
   ppOpen: id => { view = { t: 'pp', id }; render(); scrollTo(0, 0); },
   ppBack: () => { view = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } render(); scrollTo(0, 0); },
   ppShare: id => ppShare(id),
