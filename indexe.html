@@ -67,8 +67,39 @@ const tk = n => '৳ ' + bnN((Number(n) || 0).toLocaleString('en-US'));
 const catName = k => (CAT && CAT.cats && CAT.cats[k]) || k || '';
 const waLink = p => 'https://wa.me/' + SHOP_WA + '?text=' + encodeURIComponent(p ? 'আসসালামু আলাইকুম, আমি "' + p.name + '"' + (p.code ? ' (কোড ' + p.code + ')' : '') + ' সম্পর্কে জানতে চাই।' : 'আসসালামু আলাইকুম, আমি অরগেট এন্টারপ্রাইজ সম্পর্কে জানতে চাই।');
 
+var PIC_BASE = 'https://orgetent.github.io/orget/pics/', PIC_MAX = 5;
+function picName(code) { return String(code || '').trim().replace(/[^\w-]/g, ch => '_' + ch.codePointAt(0).toString(16)); }
+function picUrl(p, n) { return p && p.code ? PIC_BASE + picName(p.code) + '_' + n + '.jpg' : ''; }
+/* ছবি গিটহাবে থাকে; এখানে শুধু পড়া হয়। লোড না হলে "ছবি নেই" দেখায় */
+document.addEventListener('error', e => {
+  const t = e.target;
+  if (!t || t.tagName !== 'IMG' || !t.dataset || !t.dataset.pic) return;
+  if (t.dataset.pic === 'g') { t.remove(); return; }
+  const d = document.createElement('div');
+  d.className = 'pci noimg';
+  d.textContent = 'ছবি নেই';
+  t.replaceWith(d);
+}, true);
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('img.pci[data-code]');
+  if (t) openGal(t.dataset.code, t.alt);
+});
+function openGal(code, name) {
+  let o = document.getElementById('gal');
+  if (!o) {
+    o = document.createElement('div');
+    o.id = 'gal';
+    o.setAttribute('style', 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:99;overflow:auto;padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px');
+    o.addEventListener('click', ev => { if (ev.target === o || ev.target.id === 'galx') o.remove(); });
+    document.body.appendChild(o);
+  }
+  let h = `<div style="width:100%;max-width:560px;display:flex;justify-content:space-between;align-items:center;color:#fff"><b>${esc(name)}</b><button id="galx" type="button" style="background:#fff;border:0;border-radius:8px;padding:6px 12px;cursor:pointer">বন্ধ</button></div>`;
+  for (let n = 1; n <= PIC_MAX; n++) h += `<img data-pic="g" src="${esc(picUrl({ code }, n))}" alt="" style="width:100%;max-width:560px;border-radius:10px;background:#fff">`;
+  o.innerHTML = h;
+}
 function pcard(p) {
-  const img = p.img ? `<img class="pci" src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy">` : `<div class="pci noimg">ছবি নেই</div>`;
+  const u = picUrl(p, 1);
+  const img = u ? `<img class="pci" data-pic="1" data-code="${esc(p.code)}" src="${esc(u)}" alt="${esc(p.name)}" loading="lazy" style="cursor:pointer">` : `<div class="pci noimg">ছবি নেই</div>`;
   return `<div class="pc">${img}<div class="pn">${esc(p.name)}</div><div class="pp">${tk(p.sell)}</div>`
     + (p.code ? `<small class="mut">কোড ${esc(p.code)}</small>` : '')
     + `<small class="ok">স্টকে ${bnN(p.qty)} পিস</small>`

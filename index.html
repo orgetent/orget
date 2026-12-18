@@ -2659,7 +2659,7 @@ const flash = m => { const t = document.createElement('div'); t.className = 'gto
 const offLine = () => navigator.onLine === false;
 const offSfx = () => offLine() ? ' · ফোনে সেভ হয়েছে, নেট এলে সার্ভারে যাবে' : '';
 const needNet = () => { if (!offLine()) return false; alert('এই কাজের জন্য এখন ইন্টারনেট লাগবে। নেট এলে আবার চেষ্টা করুন। (হিসাব ঠিক রাখতে এটি নেট ছাড়া লেখা হয় না)'); return true; };
-const pImg = (p, cls) => p.th ? `<img class="${cls}" src="${esc(p.th)}" alt="${esc(p.name)}">` : `<div class="${cls} noimg">ছবি নেই</div>`;
+const pImg = (p, cls) => picTag(p, 1, cls, p.name) || `<div class="${cls} noimg">ছবি নেই</div>`;
 
 /* --- হোম: লগইন ছাড়া ও কাস্টমার --- */
 const ECN = 'অরগেট ই-কমার্স';
@@ -2687,7 +2687,7 @@ function startGuest() {
 }
 
 /* --- স্টক পাতা (মালিক ও অফিসার) --- */
-const prodRowS = p => { const sd = pSold(p); return `<div class="it" data-a="openP" data-id="${esc(p.id)}"><div class="pf">${p.th ? `<img src="${esc(p.th)}" alt="">` : ph0}<div>${esc(p.name)}<br><small>${p.code ? esc(p.code) + ' · ' : ''}${isA() ? 'ক্রয় ' + tk(p.buy || 0) + ' · ' : ''}বিক্রয় ${tk(p.sell)}${p.bought != null ? ' · কেনা ' + bnN(p.bought) + ' · বিক্রি ' + bnN(sd) : ''}</small></div></div><div class="${(+p.qty || 0) < 3 ? 'bad' : ''}"><b>${bnN(p.qty)}</b> টি<br><small>স্টক</small></div></div>`; };
+const prodRowS = p => { const sd = pSold(p); return `<div class="it" data-a="openP" data-id="${esc(p.id)}"><div class="pf">${picTag(p, 1, '', p.name) || ph0}<div>${esc(p.name)}<br><small>${p.code ? esc(p.code) + ' · ' : ''}${isA() ? 'ক্রয় ' + tk(p.buy || 0) + ' · ' : ''}বিক্রয় ${tk(p.sell)}${p.bought != null ? ' · কেনা ' + bnN(p.bought) + ' · বিক্রি ' + bnN(sd) : ''}</small></div></div><div class="${(+p.qty || 0) < 3 ? 'bad' : ''}"><b>${bnN(p.qty)}</b> টি<br><small>স্টক</small></div></div>`; };
 const catHead = (k, all, open) => {
   const pcs = all.reduce((a, p) => a + (+p.qty || 0), 0), out = all.filter(p => (+p.qty || 0) <= 0).length, buy = all.reduce((a, p) => a + (+p.buy || 0) * (+p.qty || 0), 0), sell = all.reduce((a, p) => a + (+p.sell || 0) * (+p.qty || 0), 0);
   return `<div class="it" data-a="togCat" data-id="${esc(k)}" style="background:var(--ac2)"><div><b>${open ? '▾' : '▸'} ${esc(catName(k))}</b><br><small>${bnN(all.length)} রকম পণ্য · স্টকে ${bnN(pcs)} পিস${out ? ' · ' + bnN(out) + ' টির স্টক শেষ' : ''}</small></div><div>${isA() ? `<small>কেনা অনুযায়ী</small> <b>${tk(buy)}</b><br>` : ''}<small>বিক্রি অনুযায়ী</small> <b>${tk(sell)}</b></div></div>`;
@@ -2741,14 +2741,14 @@ const prodV = id => {
   const p = D.p.find(x => x.id == id), back = '<div class="bar"><button class="g2" data-a="back">← পিছনে</button></div>';
   if (!p) return back + empty('পণ্য পাওয়া যায়নি।');
   const staff = isA() || isO() || isM(), sd = pSold(p), big = 'width:180px;height:180px;border-radius:14px';
-  return back + `<div class="hero">${p.th ? `<img class="ph" style="${big}" src="${esc(p.th)}" alt="${esc(p.name)}">` : `<div class="ph" style="${big};display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:12px">ছবি নেই</div>`}<h2>${esc(p.name)}</h2><small class="mut">${esc(catName(p.cat))}${p.code ? ' · কোড ' + esc(p.code) : ''}</small></div>`
+  return back + `<div class="hero">${picTag(p, 1, 'ph', p.name, big) || `<div class="ph" style="${big};display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:12px">ছবি নেই</div>`}<h2>${esc(p.name)}</h2><small class="mut">${esc(catName(p.cat))}${p.code ? ' · কোড ' + esc(p.code) : ''}</small></div>`
     + `<div class="g"><div class="k"><b>${tk(p.sell)}</b>${staff ? 'বিক্রয়মূল্য' : 'দাম'}</div><div class="k"><b class="${(+p.qty || 0) > 0 ? 'ok' : 'bad'}">${(+p.qty || 0) > 0 ? bnN(p.qty) + ' পিস' : 'স্টক শেষ'}</b>স্টকে আছে</div>`
     + (sd != null && (staff || sd > 0) ? `<div class="k"><b>${bnN(sd)} পিস</b>বিক্রি হয়েছে</div>` : '')
     + (staff && p.bought != null ? `<div class="k"><b>${bnN(p.bought)} পিস</b>মোট কেনা হয়েছে</div>` : '')
     + (isA() ? `<div class="k"><b>${tk(p.buy || 0)}</b>ক্রয়মূল্য (প্রতি পিস)</div>` : '') + '</div>'
     + '<h2>পণ্যের বিবরণ</h2>' + (p.desc ? `<p style="white-space:pre-wrap">${esc(p.desc)}</p>` : '<p class="mut">বিস্তারিত এখনো লেখা হয়নি।</p>')
     + (staff ? wStaffSec(p) : '')
-    + ((isA() || can('padd')) ? `<div class="bar"><button data-a="stock" data-id="${esc(p.id)}">সম্পাদনা (দাম, স্টক, কোড, বিবরণ)</button><button class="g2" data-a="setProductPhoto" data-id="${esc(p.id)}">${p.th ? 'ছবি বদলান' : 'ছবি যোগ করুন'}</button></div>` : '')
+    + ((isA() || can('padd')) ? `<div class="bar"><button data-a="stock" data-id="${esc(p.id)}">সম্পাদনা (দাম, স্টক, কোড, বিবরণ)</button><button class="g2" data-a="setProductPhoto" data-id="${esc(p.id)}">ছবি (৫টি পর্যন্ত)</button></div>` : '')
     + (staff ? `<div class="bar"><button class="g2" data-a="allSales" data-id="${esc(p.id)}">সব শাখার বিক্রি ও স্টক</button>${mainOwnerCtx() ? `<button class="g2" data-a="xfer" data-id="${esc(p.id)}">অন্য শাখায় পাঠান</button>` : ''}</div>` : '')
     + (isA() ? `<div class="bar"><button class="${p.ec === true ? 'g2' : ''}" data-a="ecFlag" data-id="${esc(p.id)}">${p.ec === true ? 'হোম পেজ থেকে সরান' : 'হোম পেজে পাঠান'}</button></div>` : '') + (staff ? '' : contactBtns(p) + shopFoot());
 };
@@ -3931,6 +3931,110 @@ async function pgDel(arg) {
   PIMG[pid] = { st: 'ready', list: pimgOf(pid).filter(x => x.n != +n) };
   rr();
 }
+/* ---------- পণ্যের ছবি: গিটহাবের pics/ ফোল্ডারে (ফায়ারবেইজে নয়) ---------- */
+var PIC_BASE = 'https://orgetent.github.io/orget/pics/', PIC_API = 'https://api.github.com/repos/orgetent/orget/contents/', PIC_MAX = 5, PIC_TOK_KEY = 'ogt_gh_tok', PIC_LOCAL = {};
+function picName(code) { return String(code || '').trim().replace(/[^\w-]/g, ch => '_' + ch.codePointAt(0).toString(16)); }
+function picUrl(p, n) { return p && p.code ? PIC_BASE + picName(p.code) + '_' + n + '.jpg' : ''; }
+/* একটি ছবির ট্যাগ: আগে গিটহাবের ছবি, না থাকলে আগের ছবি (th, শুধু ১ নম্বর), তাও না থাকলে "ছবি নেই" */
+function picTag(p, n, cls, alt, style) {
+  const k = p.id + '|' + n, u = k in PIC_LOCAL ? (PIC_LOCAL[k] || '') : picUrl(p, n), f = n === 1 && p.th ? p.th : '';
+  if (!u && !f) return '';
+  const src = u || f, fb = u && f ? ` data-f="${esc(f)}"` : '';
+  return `<img class="${cls}" src="${esc(src)}"${fb} data-pic="${n === 1 ? '1' : 'g'}" alt="${esc(alt || '')}"${style ? ` style="${style}"` : ''}>`;
+}
+document.addEventListener('error', e => {
+  const t = e.target;
+  if (!t || t.tagName !== 'IMG' || !t.dataset || !t.dataset.pic) return;
+  if (t.dataset.f && t.getAttribute('src') !== t.dataset.f) { t.src = t.dataset.f; return; }
+  if (t.dataset.pic === 'g') { t.remove(); return; }
+  const d = document.createElement('div');
+  d.className = (t.className || '') + ' noimg';
+  d.setAttribute('style', t.getAttribute('style') || '');
+  d.textContent = 'ছবি নেই';
+  t.replaceWith(d);
+}, true);
+function picTok(ask) {
+  let t = ''; try { t = localStorage.getItem(PIC_TOK_KEY) || ''; } catch (e) { }
+  if (!t && ask) { t = String(prompt('গিটহাব টোকেন দিন (এই ফোনে একবারই লাগবে):') || '').trim(); if (t) { try { localStorage.setItem(PIC_TOK_KEY, t); } catch (e) { } } }
+  return t;
+}
+function picTokReset() { try { localStorage.removeItem(PIC_TOK_KEY); } catch (e) { } alert('টোকেন মুছে গেছে। পরের বার আবার চাইবে।'); }
+const picErr = r => Object.assign(new Error('গিটহাব উত্তর ' + r.status), { status: r.status });
+function picApi(method, path, tok, body) {
+  return fetch(PIC_API + path, { method, headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+}
+async function picSha(path, tok) {
+  const r = await picApi('GET', path + '?ref=main', tok);
+  if (r.status === 404) return null;
+  if (!r.ok) throw picErr(r);
+  return (await r.json()).sha;
+}
+async function picWrite(p, n, dataUrl) {
+  const path = 'pics/' + picName(p.code) + '_' + n + '.jpg';
+  let tok = picTok(true);
+  if (!tok) throw new Error('টোকেন দেওয়া হয়নি');
+  const send = async () => {
+    const sha = await picSha(path, tok);
+    const body = { message: 'পণ্যের ছবি: ' + p.code + ' #' + n, content: dataUrl.split(',')[1], branch: 'main' };
+    if (sha) body.sha = sha;
+    const r = await picApi('PUT', path, tok, body);
+    if (!r.ok) throw picErr(r);
+  };
+  try { await send(); }
+  catch (e) {
+    if (e.status !== 401 && e.status !== 403) throw e;
+    try { localStorage.removeItem(PIC_TOK_KEY); } catch (x) { }
+    tok = picTok(true);
+    if (!tok) throw e;
+    await send();
+  }
+}
+async function picRemove(p, n) {
+  const tok = picTok(true);
+  if (!tok) throw new Error('টোকেন দেওয়া হয়নি');
+  const path = 'pics/' + picName(p.code) + '_' + n + '.jpg';
+  const sha = await picSha(path, tok);
+  if (!sha) return;
+  const r = await picApi('DELETE', path, tok, { message: 'পণ্যের ছবি মুছুন: ' + p.code + ' #' + n, sha, branch: 'main' });
+  if (!r.ok) throw picErr(r);
+}
+function picMgr(id) {
+  const p = D.p.find(x => x.id == id);
+  if (!p) return;
+  if (!isA() && !can('padd')) { alert('এই কাজের অনুমতি মালিক দেননি'); return; }
+  if (!p.code) { alert('আগে পণ্যের কোড দিন, তারপর ছবি যোগ করা যাবে।'); return; }
+  const cells = [];
+  for (let n = 1; n <= PIC_MAX; n++) {
+    const k = esc(p.id + '|' + n);
+    cells.push(`<div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--ac2);display:flex;align-items:center;justify-content:center">${picTag(p, n, '', 'ছবি ' + n, 'width:100%;height:100%;object-fit:cover') || '<small class="mut">খালি</small>'}</div><small>ছবি ${bnN(n)}${n === 1 ? ' (মূল)' : ''}</small><div style="display:flex;gap:4px"><button type="button" class="g2" data-a="picUp" data-id="${k}">দিন / বদলান</button><button type="button" class="g2" data-a="picDel" data-id="${k}">মুছুন</button></div></div>`);
+  }
+  const d = $('#dlg');
+  d.innerHTML = `<div><h3>ছবি: ${esc(p.name)} (কোড ${esc(p.code)})</h3><p class="mut">৫টি পর্যন্ত ছবি। ১ নম্বর মূল ছবি, হোম পেজে এটাই দেখাবে।</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px">${cells.join('')}</div><div class="r"><button type="button" class="g2" data-a="picTokReset">টোকেন ভুলে যান</button><button type="button" data-a="x">বন্ধ</button></div></div>`;
+  if (!d.open) d.showModal();
+}
+function picUp(arg) {
+  const [pid, n] = String(arg).split('|'), slot = +n, p = D.p.find(x => x.id == pid);
+  if (!p || (!isA() && !can('padd'))) { alert('এই কাজের অনুমতি মালিক দেননি'); return; }
+  if (!p.code) { alert('আগে পণ্যের কোড দিন'); return; }
+  pickFile(async file => {
+    let img;
+    try { img = await fileData(file, 800, .8); if (img.length > 200000) img = await fileData(file, 600, .7); }
+    catch (e) { alert('ছবিটি পড়া যায়নি, অন্য ছবি চেষ্টা করুন'); return; }
+    if (img.length > 200000) { alert('ছবিটি এখনও বড়। অন্য ছবি চেষ্টা করুন।'); return; }
+    try { await picWrite(p, slot, img); }
+    catch (e) { alert('ছবি রাখা যায়নি: ' + (e.message || e)); return; }
+    PIC_LOCAL[pid + '|' + slot] = img;
+    picMgr(pid); rr();
+  });
+}
+async function picDel(arg) {
+  const [pid, n] = String(arg).split('|'), p = D.p.find(x => x.id == pid);
+  if (!p || (!isA() && !can('padd')) || !confirm('এই ছবিটি মুছবেন?')) return;
+  try { await picRemove(p, +n); } catch (e) { alert('মোছা যায়নি: ' + (e.message || e)); return; }
+  PIC_LOCAL[pid + '|' + n] = null;
+  picMgr(pid); rr();
+}
+
 /* মালিক ও অফিসার: পণ্যের পেজে ওয়ারেন্টি অংশ (সেটিং + এই পণ্যের বিক্রিতে ওয়ারেন্টি রেকর্ড) */
 function wStaffSec(p) {
   const pw = p.w || {};
@@ -3950,12 +4054,12 @@ function ppV() {
   const p = (D.p || []).find(x => x.id == (view && view.id));
   if (!p) return back + (D.p && D.p.length ? empty('পণ্যটি পাওয়া যায়নি বা এখন হোম পেজে নেই।') : '<p class="mut">লোড হচ্ছে…</p>');
   if (p.ec !== true) return back + empty('পণ্যটি এখন হোম পেজে নেই।');
-  const imgs = p.th ? [p.th] : [];
+  const imgs = [1, 2, 3, 4, 5].map(n => picTag(p, n, '', p.name)).filter(Boolean);
   const bal = ECB ? (+ECB.b || 0) : 0, sell = +p.sell || 0, out = !(+p.qty > 0);
   const act = bal >= sell ? `<button data-a="ecBuy" data-id="${esc(p.id)}">কেডিট দিয়ে অর্ডার</button>`
     : `<button class="g2" disabled>কেডিট যথেষ্ট নেই (আর ${tk(sell - bal)} লাগবে)</button>`;
   return back
-    + (imgs.length ? `<div class="ppsl">${imgs.map(d => `<img src="${d}" alt="${esc(p.name)}">`).join('')}</div>` : '<p class="mut">ছবি নেই</p>')
+    + (imgs.length ? `<div class="ppsl">${imgs.join('')}</div>` : '<p class="mut">ছবি নেই</p>')
     + `<h2>${esc(p.name)}</h2><small class="mut">${esc(catName(p.cat))}${p.code ? ' · কোড ' + esc(p.code) : ''}</small>`
     + `<div class="g"><div class="k"><b>${tk(sell)}</b>দাম</div><div class="k"><b class="${out ? 'bad' : 'ok'}">${out ? 'স্টক শেষ' : bnN(p.qty) + ' পিস'}</b>স্টক</div></div>`
     + (p.desc ? `<h2>বিবরণ</h2><p style="white-space:pre-wrap">${esc(p.desc)}</p>` : '')
@@ -4817,7 +4921,10 @@ const A = {
       if (code && D.p.some(x => x.id != id && String(x.code || '').toUpperCase() == code)) { alert('এই কোড আরেকটি পণ্যে আছে, অন্য কোড দিন'); return false; }
       const old = Math.max(0, Math.round(+p.qty || 0)), nq = Math.max(0, Math.round(+r.qty || 0)) + Math.max(0, Math.round(+r.add || 0)), sold0 = pSold(p) != null ? pSold(p) : D.s.reduce((a, s) => a + itemsOf(s).filter(it => it.pid == id).reduce((x, it) => x + (+it.qty || 0), 0), 0), base = p.bought != null ? +p.bought : old + sold0;
       Object.assign(p, { name: r.name, code: code || p.code || nextCode(), cat: r.cat, buy: isA() ? (+r.buy || 0) : (p.buy || 0), sell: +r.sell || 0, qty: nq, bought: Math.max(0, base + (nq - old)), desc: String(r.desc || '').trim() }); wApply(p); save(); if (mainOwnerCtx()) pushShared(p, r.scope || 'one').catch(e => alert('অন্য শাখায় বদল হয়নি: ' + (e.code || e.message))); render(); }); },
-  setProductPhoto: id => (!isA() && !can('padd')) ? alert('এই কাজের অনুমতি মালিক দেননি') : pickFile(file => fileData(file, 320, .6).then(img => { const p = D.p.find(x => x.id == id); p.th = img; save(); if ($('#dlg').open) { A.x(); A.stock(id); } else render(); }).catch(() => alert('ছবিটি পড়া যায়নি, অন্য ছবি চেষ্টা করুন'))),
+  setProductPhoto: id => (!isA() && !can('padd')) ? alert('এই কাজের অনুমতি মালিক দেননি') : picMgr(id),
+  picUp: arg => picUp(arg),
+  picDel: arg => picDel(arg),
+  picTokReset: () => picTokReset(),
 
   /* --- বিক্রি --- */
   /* বিক্রির কার্ড: প্রতিটি পণ্য ও কোম্পানির ব্যালেন্সের আলাদা কার্ড। পণ্য বাছাই করলে কার্ড যোগ হয় */
@@ -4828,7 +4935,7 @@ const A = {
     }
     const p = r && D.p.find(x => x.id == r.pid); if (!p) return '';
     const tel = p.cat == 'tl', co = tel ? telOf(p.co) : null, qty = Math.max(1, Math.round(+r.qty || 1)), price = +r.price > 0 ? Math.round(+r.price) : p.sell;
-    return `<article class="sc${tel ? ' tel' : ''}" data-row data-kind="n" data-pid="${esc(p.id)}"><div class="sc-h"><div class="sc-th${tel ? ' tel' : ''}">${p.th ? `<img src="${esc(p.th)}" alt="">` : (tel ? 'টেলিকম' : 'ছবি নেই')}</div><div class="sc-n"><b>${esc(p.name)}</b><small>${co ? esc(co.name) + ' · ' : ''}${p.code ? 'কোড ' + esc(p.code) + ' · ' : ''}মূল ${tk(p.sell)} · স্টক ${bnN(p.qty)}</small></div><button type="button" class="g2 sc-x" onclick="this.closest('[data-row]').remove();A.saleTot()">✕</button></div><div class="sc-m"><div class="sc-st"><button type="button" class="g2" onclick="A.stp(this,-1)">−</button><input name="qty" inputmode="numeric" value="${qty}" oninput="A.saleTot()"><button type="button" class="g2" onclick="A.stp(this,1)">+</button></div><label class="sc-pr"><span class="cashlbl">বিক্রির দাম</span><input name="price" inputmode="numeric" value="${price}" oninput="A.priceIn(this)" onchange="A.priceFix(this)"></label><div class="sc-t"></div></div><div class="sc-b"><button type="button" class="g2 chip" onclick="A.chip(this,20)">২০%</button><button type="button" class="g2 chip" onclick="A.chip(this,25)">২৫%</button><input class="pct" name="pct" inputmode="decimal" placeholder="%" value="${esc(r.pct || '')}" oninput="A.pctIn(this)"><span class="sc-if"></span></div><div class="sc-w"></div></article>`;
+    return `<article class="sc${tel ? ' tel' : ''}" data-row data-kind="n" data-pid="${esc(p.id)}"><div class="sc-h"><div class="sc-th${tel ? ' tel' : ''}">${picTag(p, 1, '', p.name) || (tel ? 'টেলিকম' : 'ছবি নেই')}</div><div class="sc-n"><b>${esc(p.name)}</b><small>${co ? esc(co.name) + ' · ' : ''}${p.code ? 'কোড ' + esc(p.code) + ' · ' : ''}মূল ${tk(p.sell)} · স্টক ${bnN(p.qty)}</small></div><button type="button" class="g2 sc-x" onclick="this.closest('[data-row]').remove();A.saleTot()">✕</button></div><div class="sc-m"><div class="sc-st"><button type="button" class="g2" onclick="A.stp(this,-1)">−</button><input name="qty" inputmode="numeric" value="${qty}" oninput="A.saleTot()"><button type="button" class="g2" onclick="A.stp(this,1)">+</button></div><label class="sc-pr"><span class="cashlbl">বিক্রির দাম</span><input name="price" inputmode="numeric" value="${price}" oninput="A.priceIn(this)" onchange="A.priceFix(this)"></label><div class="sc-t"></div></div><div class="sc-b"><button type="button" class="g2 chip" onclick="A.chip(this,20)">২০%</button><button type="button" class="g2 chip" onclick="A.chip(this,25)">২৫%</button><input class="pct" name="pct" inputmode="decimal" placeholder="%" value="${esc(r.pct || '')}" oninput="A.pctIn(this)"><span class="sc-if"></span></div><div class="sc-w"></div></article>`;
   },
   saleCash: () => { const f = $('#sf'); return !f || f.querySelector('[name=type]').value != 'i'; },
   filtProd: el => { const q = el.value.trim().toLowerCase(), box = el.nextElementSibling;
