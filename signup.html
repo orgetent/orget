@@ -679,7 +679,7 @@ const CFG = { apiKey: "AIzaSyArdGmXSXaANEkwslCrOF9wNnHQ1Pd6Gv0", authDomain: "or
 const CODE = (new URLSearchParams(location.search).get('s') || '').replace(/[^A-Za-z0-9_-]/g, '');
 const PFX = CODE ? 'shops/' + CODE + '/' : '';
 const app = initializeApp(CFG, 'signup');
-const auth = getAuth(app), db = initializeFirestore(app, {});
+const auth = getAuth(app), db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 const ref = p => doc(db, PFX + p);
 const emailOf = u => (CODE ? CODE + '.' : '') + 'rnd_' + u + '-1@orget.app';
 const hex = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
