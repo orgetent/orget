@@ -2873,6 +2873,21 @@ async function afNextNo() {
   for (let i = 0; i < 100000; i++, n++) { const sl = await FB.get('tslot/' + AF_MASTER + '_' + n); if (!sl.exists) return String(n); }
   throw new Error('নম্বর পাওয়া যায়নি');
 }
+/* ডায়াগনস্টিক: বসানো ব্যর্থ হলে শুধু পড়ে দেখায় কোন ডকের অবস্থা কী (কিছু লেখে না) */
+async function afDiagMsg(e, up, pos) {
+  const code = (e && (e.code || e.message)) || 'অজানা';
+  const shape = d => {
+    if (!d) return 'নেই';
+    const aT = Array.isArray(d.a) ? 'অ্যারে(' + d.a.length + ')' : (d.a === undefined ? 'নেই' : typeof d.a);
+    const f = v => (v === undefined ? 'নেই' : (v === '' ? 'খালি' : String(v)));
+    return 'ফিল্ড[' + Object.keys(d).sort().join(',') + '] a:' + aT + ' rf:' + f(d.rf) + ' up:' + f(d.up) + ' pos:' + f(d.pos);
+  };
+  const read = async p => { try { const r = await FB.get(p); return r.exists ? shape(r.data) : 'নেই'; } catch (x) { return 'পড়া যায়নি(' + (x.code || x.message) + ')'; } };
+  const mine = await read('tree/' + me.cid), par = await read('tree/' + up);
+  let slot; try { slot = (await FB.get('tslot/' + up + '_' + pos)).exists ? 'আছে' : 'নেই'; } catch (x) { slot = 'পড়া যায়নি(' + (x.code || x.message) + ')'; }
+  console.warn('afPlace diag', { code, message: e && e.message, mine, par, slot });
+  return 'বসানো হয়নি। ত্রুটি: ' + code + ' | নিজের ডক: ' + mine + ' | প্লেসমেন্ট ডক ' + up + ': ' + par + ' | স্লট ' + up + '_' + pos + ': ' + slot;
+}
 async function afPlace() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
   const rf = crNormId($('#af_rf') ? $('#af_rf').value : ''), up0 = crNormId($('#af_up') ? $('#af_up').value : '');
@@ -2903,7 +2918,7 @@ async function afPlace() {
   };
   const first = await findSlot();
   if (!first) return msg('প্লেসমেন্ট খালি নেই, অন্য একাউন্ট দিন।');
-  const showNo = isMaster ? ` এর <b>${esc(first)}</b> নম্বরে` : '';
+  const showNo = isMaster ? `, <b>${esc(first)}</b> নম্বরে` : '';
   crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')}), প্লেসমেন্ট <b>${esc(up)}</b> এর নিচে${showNo}।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
     for (let i = 0; i < 3; i++) {
       const pos = i === 0 ? first : await findSlot();
@@ -2918,7 +2933,7 @@ async function afPlace() {
         // অন্য কেউ এই মুহূর্তে স্লট নিয়ে থাকলে আবার পরের খালি স্লট খোঁজা হবে
         let taken = false;
         try { taken = (await FB.get('tslot/' + up + '_' + pos)).exists; } catch (z) { }
-        if (!taken) { setMsg(e.message || 'বসানো যায়নি, আবার চেষ্টা করুন।'); return false; }
+        if (!taken) { setMsg(await afDiagMsg(e, up, pos)); return false; }
       }
     }
     setMsg('প্লেসমেন্ট খালি নেই, অন্য একাউন্ট দিন।'); return false;
@@ -3051,7 +3066,7 @@ let telCo = null, telMoreOn = false;
 const telOf = id => D.tel.find(x => x.id == id);
 const telProds = id => D.p.filter(p => p.cat == 'tl' && p.co == id);
 const telStockV = () => {
-  const back = `<div class="bar"><button class="g2" data-a="${telCo ? 'telBack' : 'catBack'}">${telCo ? '← টেলিকম' : '← সব ক্যাটাগরি'}</button></div>`;
+  const back = `<div class="bar"><button class="g2" data-a="${telCo ? 'telBack' : 'stockBack'}">${telCo ? '← টেলিকম' : '← সব ক্যাটাগরি'}</button></div>`;
   if (!telCo) {
     const L = D.tel.slice().sort((a, b) => (a.at || 0) - (b.at || 0));
     return back + `<div class="hero" style="padding:8px 0"><h2 style="color:var(--tel)">টেলিকম</h2><small class="mut">${bnN(L.length)} কোম্পানি · মোট ব্যালেন্স ${tk(sumF(L, x => +x.bal || 0))}</small></div>`
@@ -3071,7 +3086,7 @@ const prodL = () => {
   if (stockCat == 'tl') return telStockV();
   if (stockCat) {
     const all = D.p.filter(p => p.cat == stockCat), custom = CATX.find(c => c.id == stockCat);
-    return `<div class="bar"><button class="g2" data-a="catBack">← সব ক্যাটাগরি</button></div><div class="hero" style="padding:8px 0"><h2>${esc(catName(stockCat))}</h2><small class="mut">${bnN(all.length)} রকম পণ্য · স্টকে ${bnN(all.reduce((a, p) => a + (+p.qty || 0), 0))} পিস</small></div>`
+    return `<div class="bar"><button class="g2" data-a="stockBack">← সব ক্যাটাগরি</button></div><div class="hero" style="padding:8px 0"><h2>${esc(catName(stockCat))}</h2><small class="mut">${bnN(all.length)} রকম পণ্য · স্টকে ${bnN(all.reduce((a, p) => a + (+p.qty || 0), 0))} পিস</small></div>`
       + ((isA() || can('padd')) ? `<div class="bar"><button data-a="addP">নতুন পণ্য</button>${custom && isA() ? `<button class="g2" data-a="renCat" data-id="${esc(stockCat)}">নাম বদলান</button><button class="g2" data-a="delCat" data-id="${esc(stockCat)}">ক্যাটাগরি মুছুন</button>` : ''}</div>` : '')
       + `<div class="bar" style="margin-top:8px"><input type="search" id="sq" placeholder="এই ক্যাটাগরিতে খুঁজুন" value="${esc(sq)}" oninput="sq=this.value;$('#slst').innerHTML=stockList()"></div><div id="slst">${stockList()}</div>`;
   }
@@ -4871,7 +4886,7 @@ const A = {
   rndMeRef: async () => { try { const rd = await FB.get('randoms/' + me.uid); if (rd.exists) me = { ...me, ...rd.data }; } catch (e) { } render(); },
   rndMeOut: async () => { stop(); try { await FB.signOut(true); } catch (e) { } location.reload(); },
   openCat: k => { telCo = null; stockCat = k; sq = ''; render(); scrollTo(0, 0); },
-  catBack: () => { telCo = null; stockCat = null; sq = ''; render(); scrollTo(0, 0); },
+  stockBack: () => { telCo = null; stockCat = null; sq = ''; render(); scrollTo(0, 0); },
   newCat: () => { if (!isA()) return; form('নতুন ক্যাটাগরি', F('name', 'ক্যাটাগরির নাম (যেমন: ফ্যান, ওয়াশিং মেশিন)', 'text', '', 'required maxlength="40"'), async r => { const name = (r.name || '').trim(); if (!name) return false; if (Object.values(allCats()).some(v => v.toLowerCase() == name.toLowerCase())) { alert('এই নামে ক্যাটাগরি আগেই আছে'); return false; } const id = 'x' + uid(); const c = { id, name, at: Date.now() }; await FB.set('cats/' + id, c); if (!CATX.some(x => x.id == id)) CATX.push(c); stockCat = id; sq = ''; render(); }); },
   renCat: id => { const c = CATX.find(x => x.id == id); if (!c || !isA()) return; form('ক্যাটাগরির নাম বদলান', F('name', 'নতুন নাম', 'text', c.name, 'required maxlength="40"'), async r => { const name = (r.name || '').trim(); if (!name) return false; if (Object.entries(allCats()).some(([k, v]) => k != id && v.toLowerCase() == name.toLowerCase())) { alert('এই নামে ক্যাটাগরি আগেই আছে'); return false; } await FB.update('cats/' + id, { name }); c.name = name; render(); }); },
   delCat: async id => { const c = CATX.find(x => x.id == id); if (!c || !isA()) return; if (D.p.some(p => p.cat == id)) { alert('এই ক্যাটাগরিতে পণ্য আছে। আগে পণ্যগুলো অন্য ক্যাটাগরিতে সরান, তারপর মুছুন।'); return; } if (!confirm('"' + c.name + '" ক্যাটাগরি মুছবেন?')) return; await FB.del('cats/' + id); CATX = CATX.filter(x => x.id != id); stockCat = null; render(); },
