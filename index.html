@@ -196,7 +196,7 @@ window.LOGO="logo.jpg";
     const q = (col, cons) => (cons && cons.length) ? S.query(S.collection(db, PFX + col), ...cons.map(c => S.where(c[0], c[1], c[2]))) : S.collection(db, PFX + col);
     const RC = window.__rc = { r: 0, w: 0 };
     const FB = {
-      tx: fn => S.runTransaction(db, t => fn({ get: async p => t.get(ref(p)), set: (p, d) => t.set(ref(p), prep(d)) })), stamp: () => ({ __ts: 1 }), incr: n => ({ __incr: n }), union: (...a) => ({ __union: a }), delf: () => ({ __del: 1 }),
+      tx: fn => S.runTransaction(db, t => fn({ get: async p => snap(await t.get(ref(p))), set: (p, d) => t.set(ref(p), prep(d)) })), stamp: () => ({ __ts: 1 }), incr: n => ({ __incr: n }), union: (...a) => ({ __union: a }), delf: () => ({ __del: 1 }),
       onAuth: cb => AU.onAuthStateChanged(auth, u => cb(u ? u.uid : null)),
       signIn: async (e, p) => (await AU.signInWithEmailAndPassword(auth, e, p)).user.uid,
       signUp: async (e, p) => (await AU.createUserWithEmailAndPassword(auth, e, p)).user.uid,
@@ -2775,7 +2775,7 @@ async function orderPlace(ids, addr, pin, fromCart, expect) {
   if ((+sd.data.b || 0) < total) throw new Error('কেডিট যথেষ্ট নেই।');
   const vp = await crVerifyPin(pin);
   const multi = fresh.length > 1, bigIdx = fresh.findIndex(f => f.dc === dl);
-  const seq = await FB.tx(async tx => { const s = await tx.get('meta/ordseq'), d = s.exists() ? s.data() : { po: 0, pko: 0 }; const po0 = (+d.po || 0) + 1, pk0 = (+d.pko || 0) + (multi ? 1 : 0); tx.set('meta/ordseq', { po: (+d.po || 0) + fresh.length, pko: pk0 }); return { po0, pk0 }; });
+  const seq = await FB.tx(async tx => { const s = await tx.get('meta/ordseq'), d = s.exists ? s.data : { po: 0, pko: 0 }; const po0 = (+d.po || 0) + 1, pk0 = (+d.pko || 0) + (multi ? 1 : 0); tx.set('meta/ordseq', { po: (+d.po || 0) + fresh.length, pko: pk0 }); return { po0, pk0 }; });
   const pkoNo = multi ? 'Pko-' + String(seq.pk0).padStart(8, '0') : '';
   const poNo = i => 'po-' + String(seq.po0 + i).padStart(8, '0');
   let done = 0;
