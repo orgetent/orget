@@ -146,6 +146,11 @@ details.mrec{background:var(--card);border:1px solid var(--line);border-radius:1
 .afg-box{border:2px solid #0f766e;border-radius:12px;padding:8px 4px;text-align:center;background:#f0fdfa;min-width:0}
 .afg-box b{display:block;font-size:14px;word-break:break-all}
 .afg-cnt{text-align:center;font-weight:700;font-size:15px;margin:10px 0 0}
+.afg-num{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #d8e6e3;border-radius:10px;margin-top:6px}
+.afg-num b{min-width:34px;color:#0f766e}
+.afg-num span{flex:1;min-width:0;word-break:break-word}
+.afg-num small{color:#64748b}
+.afg-box small{display:block}
 </style>
 <script>
 window.FIREBASE_CONFIG = {
@@ -690,7 +695,7 @@ async function enter(u) {
   stop(); showLogin('এই একাউন্টে এখন প্রবেশের অনুমতি নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
   if (d.data.role == 'universe') { stop(); showLogin('এই একাউন্টটি ইউনিভার্সের। ' + BASEU() + 'tech লিংকে যান।'); try { await FB.signOut(); } catch (e) { } return; }
   if (!['owner', 'manager', 'officer', 'customer'].includes(d.data.role)) { stop(); showLogin('এই একাউন্টের ভূমিকা এখন আর চালু নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
-  me = { uid: u, ...d.data }; RNDV = false; if (isC() && me.cid) FB.get('tree/' + me.cid).then(t => { if (!t.exists) return FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], at: FB.stamp() }); }).catch(() => { }); if (isC()) FB.get('randoms/' + u).then(rd => { if (rd.exists && rd.data.st === 'verified') { RNDV = true; rr(); } }).catch(() => { }); if (isA()) ensureLoanBase().catch(() => { }); try { rcLoad(); } catch (e) { } stop(); tab = (isC() && !FEAT.shop) ? 'me' : 'home'; view = null; q = '';
+  me = { uid: u, ...d.data }; RNDV = false; if (isC() && me.cid) FB.get('tree/' + me.cid).then(t => { const nm = String(me.name || ''); if (!t.exists) return FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm, at: FB.stamp() }); if ((t.data.nm || '') !== nm) return FB.update('tree/' + me.cid, { nm }); }).catch(() => { }); if (isC()) FB.get('randoms/' + u).then(rd => { if (rd.exists && rd.data.st === 'verified') { RNDV = true; rr(); } }).catch(() => { }); if (isA()) ensureLoanBase().catch(() => { }); try { rcLoad(); } catch (e) { } stop(); tab = (isC() && !FEAT.shop) ? 'me' : 'home'; view = null; q = '';
   $('#m').innerHTML = loaderHTML();
   if (isC()) {
     try {
@@ -2802,25 +2807,50 @@ function dAddrDlg() {
   }, '');
 }
 /* ---------- অ্যাফিলিয়েট: রেফার ও প্লেসমেন্ট (একবারই বসে) ---------- */
+/* অ্যাফিলিয়েট মার্কেটিং লোডিং: ফুল স্ক্রিন GIF, ৫ সেকেন্ড পর নিজে বন্ধ (GIF গিটহাবে: orgetent/orget) */
+const AF_LOAD_GIF = 'https://orgetent.github.io/orget/loading.gif';
+function afLoadScreen() {
+  const old = document.getElementById('afLd'); if (old) old.remove();
+  const el = document.createElement('div'); el.id = 'afLd';
+  el.setAttribute('role', 'status'); el.setAttribute('aria-label', 'লোড হচ্ছে');
+  el.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center;transition:opacity .4s';
+  el.innerHTML = '<img src="' + AF_LOAD_GIF + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block">';
+  document.body.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 450); }, 5000);
+}
+const AF_MASTER = 'rafayet1'; /* মাস্টার আইডি: এর নিচে প্লেসমেন্ট নম্বর ধরে সীমাহীন, L/M/R লাগে না */
 let AF = { st: 'idle' };
+const afNm = () => String((me && me.name) || '');
 async function afLoad() {
   AF = { st: 'loading' };
   try {
     if (crC.st !== 'ready') await crCustLoad();
     let t = await FB.get('tree/' + me.cid);
-    if (!t.exists) { await FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], at: FB.stamp() }); t = await FB.get('tree/' + me.cid); }
+    if (!t.exists) { await FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm: afNm(), at: FB.stamp() }); t = await FB.get('tree/' + me.cid); }
     const mine = t.data;
     const kids = await FB.getDocs('tree', [['up', '==', me.cid]]);
-    const legs = await Promise.all(['L', 'M', 'R'].map(sd => FB.getDocs('tree', [['a', 'array-contains', me.cid + '|' + sd]])));
+    const legs = me.cid === AF_MASTER ? [[], [], []] : await Promise.all(['L', 'M', 'R'].map(sd => FB.getDocs('tree', [['a', 'array-contains', me.cid + '|' + sd]])));
     AF = { st: 'ready', mine, kids, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
   } catch (e) { AF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
   if (view && view.t === 'af') render();
 }
 function afGraph(m) {
-  const box = sd => { const k = AF.kids.find(x => x.pos === sd); return `<div class="afg-box"><small>${sd}</small><b>${k ? esc(k.id) : 'খালি'}</b></div>`; };
-  return `<div class="afg"><div class="afg-top"><div>রেফার<b>${esc(m.rf || '—')}</b></div><div>প্লেসমেন্ট<b>${esc(m.up)} · ${esc(m.pos)}</b></div></div>`
+  if (me.cid === AF_MASTER) {
+    const list = AF.kids.slice().sort((x, y) => (+x.pos || 0) - (+y.pos || 0))
+      .map(k => `<div class="afg-num"><b>${bnN(k.pos)}</b><span>${esc(k.nm || '—')}</span><small>${esc(k.id)}</small></div>`).join('');
+    return `<div class="afg"><p class="afg-cnt">মোট প্লেসমেন্ট: ${bnN(AF.kids.length)}</p><div class="afg-list">${list || '<p class="mut">এখনো কেউ বসেনি।</p>'}</div></div>`;
+  }
+  const box = sd => { const k = AF.kids.find(x => x.pos === sd); return `<div class="afg-box"><small>${sd}</small><b>${k ? esc(k.nm || k.id) : 'খালি'}</b>${k ? `<small>${esc(k.id)}</small>` : ''}</div>`; };
+  return `<div class="afg"><div class="afg-top"><div>রেফার<b>${esc(m.rf || '—')}</b></div><div>প্লেসমেন্ট<b>${esc(m.up || '—')} · ${esc(m.pos || '—')}</b></div></div>`
     + `<div class="afg-line"></div><div class="afg-row">${box('L')}${box('M')}${box('R')}</div>`
     + `<p class="afg-cnt">L${bnN(AF.cnt.L)} M${bnN(AF.cnt.M)} R${bnN(AF.cnt.R)}</p></div>`;
+}
+async function afLook(tid, v) {
+  const el = document.getElementById(tid); if (!el) return;
+  const id = crNormId(v);
+  if (!id) { el.textContent = ''; return; }
+  try { const d = await FB.get('tree/' + id); el.textContent = d.exists ? 'নাম: ' + (d.data.nm || '—') : 'এই আইডি পাওয়া যায়নি'; }
+  catch (e) { el.textContent = ''; }
 }
 function afV() {
   const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button></div>';
@@ -2829,36 +2859,52 @@ function afV() {
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
   const m = AF.mine, act = crC.ta !== false;
   const actBox = act ? '' : `<div class="k"><b>চালু নেই</b>ক্রেডিট ট্রান্সফার ও অ্যাফিলিয়েট চালু করতে ২০ ক্রেডিট লাগবে।</div><div class="bar"><button data-a="afAct">২০ ক্রেডিট দিয়ে চালু করুন</button></div>`;
+  if (me.cid === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m);
   if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m);
   return back + `<h2>রেফার ও প্লেসমেন্ট বসান</h2><p class="mut">একবার বসালে আর বদলানো যাবে না। অ্যাফিলিয়েট মার্কেটিং করতে আগে এটা বসাতে হবে।</p>` + actBox
-    + `<label>রেফারের ইউজার আইডি<input id="af_rf" autocomplete="off" value=""></label>`
-    + `<label>প্লেসমেন্টের আইডি (খালি রাখলে রেফারের নিচে বসবে)<input id="af_up" autocomplete="off" placeholder="রেফারের ডাউনলাইনের কোনো আইডি"></label>`
+    + `<label>রেফারের ইউজার আইডি<input id="af_rf" autocomplete="off" onchange="afLook('af_rfn', this.value)"></label><p id="af_rfn" class="mut"></p>`
+    + `<label>প্লেসমেন্টের আইডি (খালি রাখলে রেফারের নিচে বসবে)<input id="af_up" autocomplete="off" placeholder="রেফারের ডাউনলাইনের কোনো আইডি" onchange="afLook('af_upn', this.value)"></label><p id="af_upn" class="mut"></p>`
     + `<label>স্লট<select id="af_pos"><option value="L">L (বাম)</option><option value="M">M (মাঝে)</option><option value="R">R (ডান)</option></select></label>`
+    + `<p class="mut">মাস্টার আইডির নিচে বসলে নম্বর নিজে থেকে বসবে, স্লট বাছতে হবে না।</p>`
     + `<div class="bar"><button data-a="afPlace">বসান</button></div><p id="afE" class="bad"></p>`;
+}
+async function afNextNo() {
+  const kids = await FB.getDocs('tree', [['up', '==', AF_MASTER]]);
+  let n = kids.length + 1;
+  for (let i = 0; i < 100000; i++, n++) { const sl = await FB.get('tslot/' + AF_MASTER + '_' + n); if (!sl.exists) return String(n); }
+  throw new Error('নম্বর পাওয়া যায়নি');
 }
 async function afPlace() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
-  const rf = crNormId($('#af_rf') ? $('#af_rf').value : ''), up0 = crNormId($('#af_up') ? $('#af_up').value : ''), pos = $('#af_pos') ? $('#af_pos').value : '';
+  const rf = crNormId($('#af_rf') ? $('#af_rf').value : ''), up0 = crNormId($('#af_up') ? $('#af_up').value : ''), selPos = $('#af_pos') ? $('#af_pos').value : '';
   if (!CR_ID_OK(rf)) return msg('রেফারের সঠিক ইউজার আইডি দিন।');
   if (rf === me.cid) return msg('নিজের আইডি দিয়ে রেফার করা যাবে না।');
-  if (!['L', 'M', 'R'].includes(pos)) return msg('L, M বা R বাছুন।');
   const rfDoc = await FB.get('tree/' + rf);
   if (!rfDoc.exists) return msg('এই রেফার আইডি পাওয়া যায়নি।');
   const up = up0 || rf;
   if (!CR_ID_OK(up)) return msg('প্লেসমেন্ট আইডি সঠিক নয়।');
   if (up === me.cid) return msg('নিজের নিচে নিজেকে বসানো যাবে না।');
-  let pd = rfDoc.data;
-  if (up !== rf) {
-    const p = await FB.get('tree/' + up);
-    if (!p.exists) return msg('প্লেসমেন্ট আইডি পাওয়া যায়নি।');
-    if (!(p.data.a || []).some(x => String(x).startsWith(rf + '|'))) return msg('এই আইডি রেফারের ডাউনলাইনে নেই।');
-    pd = p.data;
+  let pd = rfDoc.data, pos = selPos;
+  if (up === AF_MASTER) {
+    const mp = await FB.get('tree/' + AF_MASTER);
+    if (!mp.exists) return msg('মাস্টার আইডির ট্রি এখনো তৈরি হয়নি।');
+    pd = mp.data;
+    pos = await afNextNo();
+  } else {
+    if (!['L', 'M', 'R'].includes(pos)) return msg('L, M বা R বাছুন।');
+    if (up !== rf) {
+      const p = await FB.get('tree/' + up);
+      if (!p.exists) return msg('প্লেসমেন্ট আইডি পাওয়া যায়নি।');
+      if (!(p.data.a || []).some(x => String(x).startsWith(rf + '|'))) return msg('এই আইডি রেফারের ডাউনলাইনে নেই।');
+      pd = p.data;
+    }
+    const sl = await FB.get('tslot/' + up + '_' + pos);
+    if (sl.exists) return msg(pos + ' স্লট আগেই নেওয়া হয়েছে, অন্য স্লট বাছুন।');
   }
-  const sl = await FB.get('tslot/' + up + '_' + pos);
-  if (sl.exists) return msg(pos + ' স্লট আগেই নেওয়া হয়েছে, অন্য স্লট বাছুন।');
-  crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b>, প্লেসমেন্ট <b>${esc(up)}</b> এর <b>${pos}</b> স্লটে।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async () => {
+  const isNo = /^[0-9]+$/.test(pos);
+  crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')}), প্লেসমেন্ট <b>${esc(up)}</b> এর <b>${esc(pos)}</b> ${isNo ? 'নম্বরে' : 'স্লটে'}।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async () => {
     await FB.batch([
-      { t: 'update', p: 'tree/' + me.cid, d: { rf, up, pos, a: (pd.a || []).concat([up + '|' + pos]), at: FB.stamp() } },
+      { t: 'update', p: 'tree/' + me.cid, d: { rf, up, pos, a: (pd.a || []).concat([up + '|' + pos]), nm: afNm(), at: FB.stamp() } },
       { t: 'set', p: 'tslot/' + up + '_' + pos, d: { by: me.cid, up, pos } }
     ]);
     AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
@@ -3451,11 +3497,11 @@ const crNowBn = () => new Date().toLocaleString('bn-BD', { day: 'numeric', month
 function crLoaderOn(on) {
   let el = document.getElementById('crLd');
   if (!on) { if (el) el.remove(); return; }
-  if (!document.getElementById('crCss')) { const st = document.createElement('style'); st.id = 'crCss'; st.textContent = '@keyframes crPulse{0%,100%{transform:scale(.92);opacity:.75}50%{transform:scale(1.04);opacity:1}}'; document.head.appendChild(st); }
+  if (!document.getElementById('crCss')) { const st = document.createElement('style'); st.id = 'crCss'; st.textContent = '@keyframes crPulse{0%,100%{transform:scale(.92);opacity:.75}50%{transform:scale(1.04);opacity:1}}@keyframes crShine{0%{background-position:100% 0}100%{background-position:0% 0}}.crlg{position:relative;width:2cm;height:calc(2cm * 0.74375);animation:crPulse 1.6s ease-in-out infinite}.crlg .a,.crlg .b{position:absolute;inset:0;width:100%;height:100%;display:block}.crlg .a{background:url(logo-anim.png) center/100% 100% no-repeat}.crlg .b{-webkit-mask:url(logo-anim.png) center/100% 100% no-repeat;mask:url(logo-anim.png) center/100% 100% no-repeat;background:linear-gradient(100deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.95) 50%,rgba(255,255,255,0) 70%);background-size:300% 100%;background-repeat:no-repeat;animation:crShine 1.6s ease-in-out infinite}@media (prefers-reduced-motion: reduce){.crlg,.crlg .b{animation:none}}'; document.head.appendChild(st); }
   if (el) return;
   el = document.createElement('div'); el.id = 'crLd';
   el.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(6,40,44,.5)';
-  el.innerHTML = `<div class="lg" style="width:2cm;height:calc(2cm * 0.74375);animation:crPulse 1.2s ease-in-out infinite"><div class="a"></div><div class="b"></div></div><div style="color:#fff;font:600 15px system-ui,sans-serif">অপেক্ষা করুন…</div>`;
+  el.innerHTML = `<div class="crlg" role="img" aria-label="ORGET"><div class="a"></div><div class="b"></div></div><div style="color:#fff;font:600 15px system-ui,sans-serif">অপেক্ষা করুন…</div>`;
   document.body.appendChild(el);
 }
 function crDlg(title, body, btn, onSubmit, pre) {
@@ -4967,7 +5013,7 @@ const A = {
   ecBack: () => { view = null; render(); scrollTo(0, 0); },
   ecT: id => { view = { t: 'ecT', id }; render(); scrollTo(0, 0); },
   dAddrEdit: () => dAddrDlg(),
-  afOpen: () => { AF = { st: 'idle' }; view = { t: 'af' }; render(); scrollTo(0, 0); },
+  afOpen: () => { AF = { st: 'idle' }; view = { t: 'af' }; render(); scrollTo(0, 0); afLoadScreen(); },
   afBack: () => { view = null; render(); scrollTo(0, 0); },
   afAct: () => crActOpen(),
   afPlace: () => afPlace(),
