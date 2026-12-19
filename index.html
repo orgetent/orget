@@ -2864,8 +2864,7 @@ function afV() {
   return back + `<h2>রেফার ও প্লেসমেন্ট বসান</h2><p class="mut">একবার বসালে আর বদলানো যাবে না। অ্যাফিলিয়েট মার্কেটিং করতে আগে এটা বসাতে হবে।</p>` + actBox
     + `<label>রেফারের ইউজার আইডি<input id="af_rf" autocomplete="off" onchange="afLook('af_rfn', this.value)"></label><p id="af_rfn" class="mut"></p>`
     + `<label>প্লেসমেন্টের আইডি (খালি রাখলে রেফারের নিচে বসবে)<input id="af_up" autocomplete="off" placeholder="রেফারের ডাউনলাইনের কোনো আইডি" onchange="afLook('af_upn', this.value)"></label><p id="af_upn" class="mut"></p>`
-    + `<label>স্লট<select id="af_pos"><option value="L">L (বাম)</option><option value="M">M (মাঝে)</option><option value="R">R (ডান)</option></select></label>`
-    + `<p class="mut">মাস্টার আইডির নিচে বসলে নম্বর নিজে থেকে বসবে, স্লট বাছতে হবে না।</p>`
+    + `<p class="mut">স্লট নিজে থেকে বসবে: প্রথমে L, খালি না থাকলে M, তারপর R। মাস্টার আইডির নিচে নম্বর ১, ২, ৩… ক্রমে বসবে।</p>`
     + `<div class="bar"><button data-a="afPlace">বসান</button></div><p id="afE" class="bad"></p>`;
 }
 async function afNextNo() {
@@ -2876,7 +2875,7 @@ async function afNextNo() {
 }
 async function afPlace() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
-  const rf = crNormId($('#af_rf') ? $('#af_rf').value : ''), up0 = crNormId($('#af_up') ? $('#af_up').value : ''), selPos = $('#af_pos') ? $('#af_pos').value : '';
+  const rf = crNormId($('#af_rf') ? $('#af_rf').value : ''), up0 = crNormId($('#af_up') ? $('#af_up').value : '');
   if (!CR_ID_OK(rf)) return msg('রেফারের সঠিক ইউজার আইডি দিন।');
   if (rf === me.cid) return msg('নিজের আইডি দিয়ে রেফার করা যাবে না।');
   const rfDoc = await FB.get('tree/' + rf);
@@ -2884,30 +2883,45 @@ async function afPlace() {
   const up = up0 || rf;
   if (!CR_ID_OK(up)) return msg('প্লেসমেন্ট আইডি সঠিক নয়।');
   if (up === me.cid) return msg('নিজের নিচে নিজেকে বসানো যাবে না।');
-  let pd = rfDoc.data, pos = selPos;
-  if (up === AF_MASTER) {
+  const isMaster = up === AF_MASTER;
+  let pd = rfDoc.data;
+  if (isMaster) {
     const mp = await FB.get('tree/' + AF_MASTER);
     if (!mp.exists) return msg('মাস্টার আইডির ট্রি এখনো তৈরি হয়নি।');
     pd = mp.data;
-    pos = await afNextNo();
-  } else {
-    if (!['L', 'M', 'R'].includes(pos)) return msg('L, M বা R বাছুন।');
-    if (up !== rf) {
-      const p = await FB.get('tree/' + up);
-      if (!p.exists) return msg('প্লেসমেন্ট আইডি পাওয়া যায়নি।');
-      if (!(p.data.a || []).some(x => String(x).startsWith(rf + '|'))) return msg('এই আইডি রেফারের ডাউনলাইনে নেই।');
-      pd = p.data;
-    }
-    const sl = await FB.get('tslot/' + up + '_' + pos);
-    if (sl.exists) return msg(pos + ' স্লট আগেই নেওয়া হয়েছে, অন্য স্লট বাছুন।');
+  } else if (up !== rf) {
+    const p = await FB.get('tree/' + up);
+    if (!p.exists) return msg('প্লেসমেন্ট আইডি পাওয়া যায়নি।');
+    if (!(p.data.a || []).some(x => String(x).startsWith(rf + '|'))) return msg('এই আইডি রেফারের ডাউনলাইনে নেই।');
+    pd = p.data;
   }
-  const isNo = /^[0-9]+$/.test(pos);
-  crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')}), প্লেসমেন্ট <b>${esc(up)}</b> এর <b>${esc(pos)}</b> ${isNo ? 'নম্বরে' : 'স্লটে'}।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async () => {
-    await FB.batch([
-      { t: 'update', p: 'tree/' + me.cid, d: { rf, up, pos, a: (pd.a || []).concat([up + '|' + pos]), nm: afNm(), at: FB.stamp() } },
-      { t: 'set', p: 'tslot/' + up + '_' + pos, d: { by: me.cid, up, pos } }
-    ]);
-    AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
+  // খালি স্লট: মাস্টারের নিচে ১,২,৩… ; অন্যথায় প্রথম খালি L, তারপর M, তারপর R (আগে দেওয়া আগে পাবে)
+  const findSlot = async () => {
+    if (isMaster) return afNextNo();
+    for (const s of ['L', 'M', 'R']) { const sl = await FB.get('tslot/' + up + '_' + s); if (!sl.exists) return s; }
+    return '';
+  };
+  const first = await findSlot();
+  if (!first) return msg('প্লেসমেন্ট খালি নেই, অন্য একাউন্ট দিন।');
+  const showNo = isMaster ? ` এর <b>${esc(first)}</b> নম্বরে` : '';
+  crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')}), প্লেসমেন্ট <b>${esc(up)}</b> এর নিচে${showNo}।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
+    for (let i = 0; i < 3; i++) {
+      const pos = i === 0 ? first : await findSlot();
+      if (!pos) { setMsg('প্লেসমেন্ট খালি নেই, অন্য একাউন্ট দিন।'); return false; }
+      try {
+        await FB.batch([
+          { t: 'update', p: 'tree/' + me.cid, d: { rf, up, pos, a: (pd.a || []).concat([up + '|' + pos]), nm: afNm(), at: FB.stamp() } },
+          { t: 'set', p: 'tslot/' + up + '_' + pos, d: { by: me.cid, up, pos } }
+        ]);
+        AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
+      } catch (e) {
+        // অন্য কেউ এই মুহূর্তে স্লট নিয়ে থাকলে আবার পরের খালি স্লট খোঁজা হবে
+        let taken = false;
+        try { taken = (await FB.get('tslot/' + up + '_' + pos)).exists; } catch (z) { }
+        if (!taken) { setMsg(e.message || 'বসানো যায়নি, আবার চেষ্টা করুন।'); return false; }
+      }
+    }
+    setMsg('প্লেসমেন্ট খালি নেই, অন্য একাউন্ট দিন।'); return false;
   }, '');
 }
 function orderFlow(ids, fromCart) {
