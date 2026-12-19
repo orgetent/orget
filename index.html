@@ -2773,8 +2773,6 @@ async function orderPlace(ids, addr, pin, fromCart, expect) {
   const sd = await FB.get('creds/' + acc);
   if (!sd.exists) throw new Error('আপনার কেডিট হিসাব চালু নেই।');
   if ((+sd.data.b || 0) < total) throw new Error('কেডিট যথেষ্ট নেই।');
-  const pool = await FB.get('creds/ordpool');
-  if (!pool.exists) throw new Error('অর্ডার কেডিট এখনো চালু হয়নি। মালিককে বলুন।');
   const vp = await crVerifyPin(pin);
   const multi = fresh.length > 1, bigIdx = fresh.findIndex(f => f.dc === dl);
   const seq = await FB.tx(async tx => { const s = await tx.get('meta/ordseq'), d = s.exists() ? s.data() : { po: 0, pko: 0 }; const po0 = (+d.po || 0) + 1, pk0 = (+d.pko || 0) + (multi ? 1 : 0); tx.set('meta/ordseq', { po: (+d.po || 0) + fresh.length, pko: pk0 }); return { po0, pk0 }; });
@@ -3862,8 +3860,6 @@ async function ecPlace(p, pin) {
   const price = +cur.data.sell || 0, name = cur.data.name || p.name;
   const sd = await FB.get('creds/' + acc);
   if (!sd.exists) throw new Error('আপনার কেডিট হিসাব চালু নেই।');
-  const pool = await FB.get('creds/ordpool');
-  if (!pool.exists) throw new Error('অর্ডার কেডিট এখনো চালু হয়নি। মালিককে বলুন।');
   if ((+sd.data.b || 0) < price) throw new Error('কেডিট যথেষ্ট নেই।');
   const vp = await crVerifyPin(pin);
   const oid = 'O' + crNewTrx(), now = Date.now();
