@@ -357,8 +357,9 @@ async function rndIdxBackfill() {
     localStorage.setItem(K, '1');
   } catch (e) { console.warn('rndidx', e.code || e.message); }
 }
-async function rndLoadCred() { if (window.__SHOP) return; const todo = RND.filter(x => x.st != 'verified'); await Promise.all(todo.map(async x => { try { const c = await FB.get('creds/r_' + x.id); RCRED[x.id] = c.exists ? (+c.data.b || 0) : -1; } catch (e) { RCRED[x.id] = undefined; } })); rr(); }
-const rndReady = x => x.st != 'verified' && rndMiss(x).length == 0 && (window.__SHOP || (RCRED[x.id] || 0) >= 20);
+const RCREDC = {};
+async function rndLoadCred() { if (window.__SHOP) return; const todo = RND.filter(x => x.st != 'verified'); await Promise.all(todo.map(async x => { try { if (x.next === 'done' && x.uname) { const c = await FB.get('creds/c_' + x.uname); RCREDC[x.id] = c.exists ? { b: +c.data.b || 0, ta: c.data.ta !== false } : null; } else { const c = await FB.get('creds/r_' + x.id); RCRED[x.id] = c.exists ? (+c.data.b || 0) : -1; } } catch (e) { if (x.next === 'done') RCREDC[x.id] = null; else RCRED[x.id] = undefined; } })); rr(); }
+const rndReady = x => x.st != 'verified' && rndMiss(x).length == 0;
 const rndWhen = t => t ? new Date(rndTs(t)).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }) : '—';
 function rndV() {
   if (!rndCan()) return '<p class="mut">এই অংশ দেখার অনুমতি মালিক দেননি।</p>';
@@ -385,8 +386,9 @@ function rndDetV(id) {
   const img = (src, t) => src ? `<figure style="margin:0 0 10px"><img src="${src}" alt="" style="max-width:100%;border-radius:8px"><figcaption class="mut">${t}</figcaption></figure>` : '';
   const row = (k, v) => `<div class="it" style="cursor:default"><span class="mut">${k}</span><span style="text-align:right">${esc(v || '—')}</span></div>`;
   const dup = RNDDUP[id] ? `<p class="bad">⚠ ${esc(RNDDUP[id])}</p>` : '';
-  const cr = window.__SHOP ? '' : (RCRED[id] === undefined ? '<p class="mut">ক্রেডিট যাচাই হচ্ছে…</p>' : RCRED[id] < 0 ? `<p class="mut">ক্রেডিট চালু নেই</p>${isA() ? `<button data-a="rndAct" data-id="${esc(id)}">ক্রেডিট চালু করুন</button><p class="mut">চালুর ২০ ফি অন্য ইউজার থেকে পেয়েছেন কিনা নিশ্চিত হয়ে চালু করুন।</p>` : ''}` : `<p>ক্রেডিট: ${tk(RCRED[id])}</p>`);
-  const why = [...rndMiss(x), ...(!window.__SHOP && (RCRED[id] || 0) < 20 ? ['ক্রেডিট ২০ বা বেশি'] : [])];
+  const isDone = x.next === 'done';
+  const cr = window.__SHOP ? '' : isDone ? (RCREDC[id] === undefined ? '<p class="mut">ক্রেডিট যাচাই হচ্ছে…</p>' : RCREDC[id] === null ? '<p class="mut">ক্রেডিট হিসাব পাওয়া যায়নি</p>' : `<p>ক্রেডিট: ${tk(RCREDC[id].b)} · ট্রান্সফার ও অ্যাফিলিয়েট ${RCREDC[id].ta ? 'চালু' : 'বন্ধ (২০ ক্রেডিটে নিজে চালু করবে)'}</p>`) : (RCRED[id] === undefined ? '<p class="mut">ক্রেডিট যাচাই হচ্ছে…</p>' : RCRED[id] < 0 ? `<p class="mut">ক্রেডিট চালু নেই</p>${isA() ? `<button data-a="rndAct" data-id="${esc(id)}">ক্রেডিট চালু করুন</button><p class="mut">চালুর ২০ ফি অন্য ইউজার থেকে পেয়েছেন কিনা নিশ্চিত হয়ে চালু করুন।</p>` : ''}` : `<p>ক্রেডিট: ${tk(RCRED[id])}</p>`);
+  const why = rndMiss(x);
   const act = x.st == 'verified'
     ? `<p>ভেরিফাই করেছেন: ${esc(x.by == 'owner' ? 'মালিক' : (STAFF.find(s => s.id == x.by) || {}).name || x.by || '')}</p><button class="g2" data-a="rndUnv" data-id="${esc(id)}">ভেরিফাই বাতিল করুন</button>`
     : (why.length ? `<p class="bad">অসম্পূর্ণ: ${esc(why.join(', '))}</p><button disabled>ভেরিফাই করা যাবে না</button>` : `<button data-a="rndVer" data-id="${esc(id)}">ভেরিফাই করুন</button>`);
