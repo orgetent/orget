@@ -284,7 +284,7 @@ const signupQ = () => { const c = (window.__SHOP && window.__SHOP != 'tech') ? w
 const rndCan = () => isA() || ((isO() || isM()) && RGRANT_ON);
 const rndTs = x => (+x) || (x && x.seconds ? x.seconds * 1000 : 0) || 0;
 function rndWatch() {
-  if (isA()) { W.push(FB.watch('rgrant', [], docs => { RGRANT = {}; docs.forEach(d => RGRANT[d.id] = d); rr(); }, () => { })); W.push(FB.watch('randoms', [], docs => { RND = docs; rndLoadCred(); rr(); }, () => { })); return; }
+  if (isA()) { W.push(FB.watch('rgrant', [], docs => { RGRANT = {}; docs.forEach(d => RGRANT[d.id] = d); rr(); }, () => { })); W.push(FB.watch('randoms', [], docs => { RND = docs; rndLoadCred(); rndIdxBackfill(); rr(); }, () => { })); return; }
   if (isO() || isM()) W.push(FB.watchDoc('rgrant/' + me.sid, d => {
     RGRANT_ON = !!(d && d.on);
     if (RGRANT_ON && !RND_W) { RND_W = true; W.push(FB.watch('randoms', [], docs => { RND = docs; rndLoadCred(); rr(); }, () => { })); }
@@ -313,6 +313,24 @@ function rndMeHtml() {
 let RNDT = 'new';
 const rndMiss = x => { const m = []; if (!x.name || x.name.length < 3) m.push('নাম'); if (!x.nid || x.nid.length < 10) m.push('ভোটার কার্ড নম্বর'); if (!/^01[3-9]\d{8}$/.test(x.mob || '')) m.push('মোবাইল'); if (!x.ph) m.push('প্রোফাইল ছবি'); if (!x.vf || !x.vb) m.push('ভোটার কার্ডের ছবি'); if (!x.vc) m.push('ভেরিফিকেশন ছবি'); return m; };
 let RCRED = {};
+/* আগে চালু হওয়া রেন্ডম ইউজারদের credidx এন্ট্রি: মালিকের ডিভাইসে একবার */
+async function rndIdxBackfill() {
+  const K = 'orget_rndidx_v1';
+  if (window.__SHOP || !isA() || localStorage.getItem(K)) return;
+  try {
+    const ops = [];
+    for (const x of RND) {
+      if (!x.uname) continue;
+      const c = await FB.get('creds/r_' + x.id);
+      if (!c.exists) continue;
+      const ix = await FB.get('credidx/' + x.uname);
+      if (ix.exists) { if (ix.data.acc !== 'r_' + x.id) throw new Error('ইউজার নেম মিলছে না: ' + x.uname); continue; }
+      ops.push({ t: 'set', p: 'credidx/' + x.uname, d: { acc: 'r_' + x.id, nm: c.data.nm || x.name || '', t: 'random', lid: x.uname } });
+    }
+    for (let i = 0; i < ops.length; i += 200) await FB.batch(ops.slice(i, i + 200));
+    localStorage.setItem(K, '1');
+  } catch (e) { console.warn('rndidx', e.code || e.message); }
+}
 async function rndLoadCred() { if (window.__SHOP) return; const todo = RND.filter(x => x.st != 'verified'); await Promise.all(todo.map(async x => { try { const c = await FB.get('creds/r_' + x.id); RCRED[x.id] = c.exists ? (+c.data.b || 0) : -1; } catch (e) { RCRED[x.id] = undefined; } })); rr(); }
 const rndReady = x => x.st != 'verified' && rndMiss(x).length == 0 && (window.__SHOP || (RCRED[x.id] || 0) >= 20);
 const rndWhen = t => t ? new Date(rndTs(t)).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }) : '—';
@@ -3369,10 +3387,11 @@ async function crReload() {
   if (view && view.t == 'cr') render();
 }
 function crSendForm(from = crSt, reload = crReload) {
-  crDlg('ক্রেডিট পাঠান', F('lid', 'প্রাপকের কাস্টমার আইডি', 'text', '', 'required inputmode="numeric" maxlength="6"') + F('amt', 'পরিমাণ (৳)', 'number', '', 'required min="1" max="1000000" step="1"') + F('ref', 'রেফারেন্স (ঐচ্ছিক, সর্বোচ্চ ৮ অক্ষর)', 'text', '', 'maxlength="8"'), 'পরবর্তী', async (v, setMsg) => {
-    const lid = String(v.lid || '').trim(), amt = Math.floor(Number(v.amt));
+  crDlg('ক্রেডিট পাঠান', F('lid', 'প্রাপকের আইডি (লোন আইডি বা ইউজার নেম)', 'text', '', 'required maxlength="20" autocapitalize="off" autocomplete="off"') + F('amt', 'পরিমাণ (৳)', 'number', '', 'required min="1" max="1000000" step="1"') + F('ref', 'রেফারেন্স (ঐচ্ছিক, সর্বোচ্চ ৮ অক্ষর)', 'text', '', 'maxlength="8"'), 'পরবর্তী', async (v, setMsg) => {
+    const lid = crNormId(v.lid), amt = Math.floor(Number(v.amt));
     const ref = String(v.ref || '').trim();
     if (!lid) { setMsg('প্রাপকের আইডি দিন।'); return false; }
+    if (!CR_ID_OK(lid)) { setMsg('আইডি সঠিক নয়। লোন আইডি (৬ সংখ্যা) বা ইউজার নেম দিন।'); return false; }
     if (!(amt >= 1 && amt <= 1000000)) { setMsg('পরিমাণ ১ থেকে ১০ লাখ টাকার মধ্যে হতে হবে।'); return false; }
     if (ref.length > 8) { setMsg('রেফারেন্স সর্বোচ্চ ৮ অক্ষর।'); return false; }
     const ix = await FB.get('credidx/' + lid);
@@ -3389,9 +3408,10 @@ function crSendForm(from = crSt, reload = crReload) {
   });
 }
 function crTopUpForm() {
-  crDlg('ব্যালেন্স যোগ করুন', F('lid', 'অফিসার/ম্যানেজার/কাস্টমারের আইডি', 'text', '', 'required inputmode="numeric" maxlength="6"') + F('amt', 'পরিমাণ (৳)', 'number', '', 'required min="1" max="1000000" step="1"'), 'পরবর্তী', async (v, setMsg) => {
-    const lid = String(v.lid || '').trim(), amt = Math.floor(Number(v.amt));
+  crDlg('ব্যালেন্স যোগ করুন', F('lid', 'আইডি (অফিসার, ম্যানেজার, কাস্টমার বা রেন্ডম ইউজার)', 'text', '', 'required maxlength="20" autocapitalize="off" autocomplete="off"') + F('amt', 'পরিমাণ (৳)', 'number', '', 'required min="1" max="1000000" step="1"'), 'পরবর্তী', async (v, setMsg) => {
+    const lid = crNormId(v.lid), amt = Math.floor(Number(v.amt));
     if (!lid) { setMsg('আইডি দিন।'); return false; }
+    if (!CR_ID_OK(lid)) { setMsg('আইডি সঠিক নয়। লোন আইডি বা ইউজার নেম দিন।'); return false; }
     if (!(amt >= 1 && amt <= 1000000)) { setMsg('পরিমাণ ১ থেকে ১০ লাখ টাকার মধ্যে হতে হবে।'); return false; }
     const ix = await FB.get('credidx/' + lid);
     if (!ix.exists) { setMsg('একাউন্ট পাওয়া যায়নি।'); return false; }
@@ -3563,8 +3583,8 @@ const CR_TR_HTML = `
 <section class="page" id="p1" aria-label="ক্রেডিট ট্রান্সফার">
   <div class="head"><button class="back" data-back="home">← ফিরে যান</button><h1>ক্রেডিট ট্রান্সফার</h1></div>
   <div class="panel">
-    <label for="lid">প্রাপকের একাউন্ট</label>
-    <input id="lid" inputmode="numeric" maxlength="6" placeholder="যেমন: 100045" autocomplete="off">
+    <label for="lid">প্রাপকের আইডি বা ইউজার নেম</label>
+    <input id="lid" maxlength="20" placeholder="লোন আইডি বা ইউজার নেম" autocomplete="off" autocapitalize="off">
     <p class="err" id="e1"></p>
     <button class="btn" id="nx1" disabled>নেক্সট</button>
   </div>
@@ -3646,23 +3666,24 @@ function crTrOpen() {
 function crTrWire() {
   const s = crTrS;
   crTrR.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => { const x = b.dataset.back; if (x === 'home') crTrCloseAll(); else crTrShow(x); }));
-  s('lid').addEventListener('input', () => { const el = s('lid'); el.value = el.value.replace(/\D/g, '').slice(0, 6); s('nx1').disabled = el.value.length < 4; s('e1').textContent = ''; });
+  s('lid').addEventListener('input', () => { const el = s('lid'); el.value = el.value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20); s('nx1').disabled = el.value.length < 5; s('e1').textContent = ''; });
   s('nx1').addEventListener('click', async () => {
-    const lid = s('lid').value, btn = s('nx1');
+    const lid = crNormId(s('lid').value), btn = s('nx1');
     btn.disabled = true; s('e1').textContent = '';
     try {
+      if (!CR_ID_OK(lid)) { s('e1').textContent = 'আইডি সঠিক নয়। লোন আইডি বা ইউজার নেম দিন।'; return; }
       const ix = await FB.get('credidx/' + lid);
       if (!ix.exists) { s('e1').textContent = 'প্রাপকের একাউন্ট পাওয়া যায়নি।'; return; }
       if (ix.data.acc == crAcc()) { s('e1').textContent = 'নিজের কাছে পাঠানো যাবে না।'; return; }
       crT.cur = { lid, acc: ix.data.acc, name: ix.data.nm || '', kind: ix.data.t || crKind(ix.data.acc) };
       s('pname').textContent = crT.cur.name;
-      s('plid').textContent = (crT.cur.kind == 'customer' ? 'কাস্টমার আইডি: ' : 'আইডি: ') + lid;
+      s('plid').textContent = (crT.cur.kind == 'customer' ? 'কাস্টমার আইডি: ' : (crT.cur.kind == 'random' ? 'ইউজার নেম: ' : 'আইডি: ')) + lid;
       s('amt').value = ''; s('e2').textContent = ''; s('ref').value = '';
       s('hint').textContent = 'আপনার ক্রেডিট ' + tk(crC.bal) + ' পর্যন্ত';
       crT.trx = crNewTrx(); s('trx').textContent = crT.trx;
       crTrSendOk(); crTrShow('p2');
     } catch (e) { s('e1').textContent = e.message || 'ব্যর্থ হয়েছে, আবার চেষ্টা করুন।'; }
-    finally { btn.disabled = s('lid').value.length < 4; }
+    finally { btn.disabled = s('lid').value.length < 5; }
   });
   s('amt').addEventListener('input', () => {
     const el = s('amt'); el.value = el.value.replace(/\D/g, '');
@@ -3752,8 +3773,11 @@ const crHex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0
 const crRand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return crHex(a); };
 const crHash = async (salt, pin) => crHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + '|' + pin)));
 const crNewTrx = () => { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(100000 + (a[0] % 900000)) + String.fromCharCode(65 + (a[0] >>> 8) % 26); };
-const crKind = acc => acc == 's_owner' ? 'owner' : (acc.startsWith('c_') ? 'customer' : 'staff');
-const crAllowed = (role, tk) => (role == 'customer' && ['customer', 'staff', 'owner'].includes(tk)) || (role == 'staff' && ['customer', 'owner'].includes(tk)) || (role == 'owner' && ['customer', 'staff'].includes(tk));
+const crKind = acc => acc == 's_owner' ? 'owner' : (acc.startsWith('c_') ? 'customer' : (acc.startsWith('r_') ? 'random' : 'staff'));
+const crAllowed = (role, tk) => (role == 'customer' && ['customer', 'staff', 'owner', 'random'].includes(tk)) || (role == 'staff' && ['customer', 'owner', 'random'].includes(tk)) || (role == 'owner' && ['customer', 'staff', 'random'].includes(tk));
+/* আইডি: লোন আইডি (৬ সংখ্যা) বা ইউজার নেম (অন্তত একটি অক্ষর, শুধু সংখ্যা নয়) */
+const crNormId = v => String(v || '').trim().toLowerCase();
+const CR_ID_OK = s => /^[0-9]{6}$/.test(s) || /^(?=.*[a-z])[a-z0-9]{5,20}$/.test(s);
 async function crFail(acc) { const c = await FB.get('creds/' + acc); const pf = ((c.data && c.data.pf) || 0) + 1; await FB.update('creds/' + acc, { pf, pl: pf >= 3 }); return pf; }
 async function crVerifyPin(pin) {
   const acc = crAcc();
@@ -4610,7 +4634,16 @@ const A = {
   },
   rndAct: async id => {
     const x = RND.find(r => r.id == id); if (!x || !isA()) return;
-    try { await FB.set('creds/r_' + id, { b: 0, lid: '', nm: x.name || '', t: 'r', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp() }); flash('ক্রেডিট চালু হয়েছে ✓'); } catch (e) { alert('চালু করা যায়নি: ' + (e.code || e.message)); }
+    if (!x.uname) { alert('এই ইউজারের ইউজার নেম নেই।'); return; }
+    try {
+      const ix = await FB.get('credidx/' + x.uname);
+      if (ix.exists && ix.data.acc !== 'r_' + id) throw new Error('এই ইউজার নেম ক্রেডিট তালিকায় আগে থেকে আছে।');
+      await FB.batch([
+        { t: 'set', p: 'creds/r_' + id, d: { b: 0, lid: x.uname, nm: x.name || '', t: 'r', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp() } },
+        { t: 'set', p: 'credidx/' + x.uname, d: { acc: 'r_' + id, nm: x.name || '', t: 'random', lid: x.uname } }
+      ]);
+      flash('ক্রেডিট চালু হয়েছে ✓');
+    } catch (e) { alert('চালু করা যায়নি: ' + (e.code || e.message)); }
     rndLoadCred();
   },
   rndUnv: async id => { try { await FB.update('randoms/' + id, { st: 'pending', by: mySid(), at: FB.stamp() }); flash('ভেরিফাই বাতিল হয়েছে'); } catch (e) { alert('বাতিল করা যায়নি: ' + (e.code || e.message)); } render(); },
