@@ -69,6 +69,8 @@ input.bad{border-color:var(--bad)}
 :root{--logo:url(logo-anim.png)}
 .ld{position:fixed;inset:0;background:var(--scrim);display:none;align-items:center;justify-content:center;z-index:30}
 .ld.on{display:flex}
+/* ভার্সন মার্ক: ঠিক হলে এই লাইন ও HTML-এর <span id="ver"> সরাতে হবে */
+#ver{margin-left:auto;font-size:11px;font-weight:600;color:var(--mut);opacity:.8}
 .lbox{width:2cm;height:2cm;display:flex;align-items:center;justify-content:center}
 .lg{position:relative;width:1.8cm;height:calc(1.8cm * 0.74375);animation:pulse 1.6s ease-in-out infinite}
 .lg .a,.lg .b{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -92,7 +94,7 @@ input.bad{border-color:var(--bad)}
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><div class="hlogo" role="img" aria-label="ORGET"></div>অরগেট এন্টারপ্রাইজ</div>
+  <div class="top"><div class="hlogo" role="img" aria-label="ORGET"></div>অরগেট এন্টারপ্রাইজ<span id="ver">১</span></div>
   <h1 id="title">নতুন একাউন্ট খুলুন</h1>
   <p class="note">আপনার তথ্য নিরাপদে জমা হবে। মালিক যাচাই করার পরে একাউন্ট চালু হবে।</p>
 
@@ -344,10 +346,9 @@ $('next1').addEventListener('click', () => guard(async () => {
   err('e_all', '');
   try {
     if (!window.RB) throw new Error('সংযোগ হচ্ছে না। ইন্টারনেট দেখে আবার চেষ্টা করুন।');
-    if (await window.RB.taken(uname)) { err('e_uname', 'এই ইউজার নেম আগে থেকে নেওয়া আছে।'); return; }
-    if (await window.RB.dup(nid, mob)) { err('e_all', 'এই ভোটার কার্ড বা মোবাইল নম্বরে আগে একাউন্ট খোলা আছে। হেল্পলাইনে যোগাযোগ করুন।'); return; }
-    const uid = await window.RB.create({ uname, name, gen, nid, mob }, pw);
-    S.uid = uid; S.uname = uname; S.nid = nid;
+    const r = await window.RB.open({ uname, name, gen, nid, mob }, pw);
+    if (r.doc) { routeFromDoc({ uid: r.uid, ...r.doc }); return; } // আগের চেষ্টা: যেখানে থেমেছিল সেখান থেকে
+    S.uid = r.uid; S.uname = uname; S.nid = nid;
     showStep('p2');
   } catch (e) {
     err('e_all', netMsg(e));
@@ -464,12 +465,9 @@ async function readCard(dataUrl) {
   $('ocrOut').hidden = false; $('ocrOut').textContent = 'ছবি থেকে লেখা পড়া হচ্ছে…';
   let text = '';
   try {
-    if (window.__fakeOcr !== undefined) text = window.__fakeOcr;
-    else {
-      await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-      const { data } = await Tesseract.recognize(dataUrl, 'ben+eng');
-      text = data.text;
-    }
+    await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    const { data } = await Tesseract.recognize(dataUrl, 'ben+eng');
+    text = data.text;
   } catch (e) { $('ocrOut').textContent = 'লেখা পড়া যায়নি। হাতে বসান।'; return; }
   $('ocrOut').textContent = text.trim() ? text.trim() : 'লেখা পাওয়া যায়নি। হাতে বসান।';
   // বাংলা অঙ্ক ইংরেজিতে, তারপর ১০ বা ১৭ সংখ্যার ক্রম খোঁজা
@@ -510,7 +508,7 @@ async function camStart() {
   phase = 'center'; sawA = sawB = false; setVStep(-1); $('oval').classList.remove('hit');
   $('hint').textContent = 'মুখ ওভালের মধ্যে আনুন';
   running = true;
-  if (!window.__fakeYaw) loadMesh();
+  loadMesh();
   camLoop();
 }
 function camStop() { running = false; if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } $('vid').srcObject = null; }
@@ -528,7 +526,6 @@ function loadMesh() {
 }
 function yawOf(lm) { const n = lm[1], l = lm[234], r = lm[454], w = r.x - l.x; return Math.abs(w) < 1e-6 ? null : (n.x - l.x) / w; }
 async function detect() {
-  if (window.__fakeYaw !== undefined) return window.__fakeYaw;
   if (!faceMesh || !$('vid').videoWidth) return null;
   await faceMesh.send({ image: $('vid') });
   return lastR;
@@ -581,13 +578,23 @@ function shrinkImg(src, max, q) {
   });
 }
 
+/* সীমার (rules) নিচে রাখতে: ধাপে ধাপে ছোট ও কম মানের করা */
+async function shrinkFit(src, max, q, limit) {
+  const tries = [[max, q], [max, Math.min(q, 0.45)], [max, 0.35], [Math.round(max * 0.8), 0.35], [Math.round(max * 0.6), 0.3], [Math.round(max * 0.45), 0.3]];
+  for (const [m, qq] of tries) {
+    const d = await shrinkImg(src, m, qq);
+    if (d.length <= limit) return d;
+  }
+  throw new Error('ছবিটি খুব বড় বা জটিল। আরও স্পষ্ট করে আবার তুলুন বা অন্য ছবি দিন।');
+}
+
 /* ---------- পেজ ২: ভোটার কার্ডের ছবি জমা ---------- */
 $('next2').addEventListener('click', () => guard(async () => {
   err('e_all2', '');
   if (!S.nidF || !S.nidB) { err('e_nidpic', 'ভোটার কার্ডের দুই পিঠের ছবি দিন।'); return; }
   err('e_nidpic', '');
   try {
-    const vf = await shrinkImg(S.nidF, 800, 0.55), vb = await shrinkImg(S.nidB, 800, 0.55);
+    const vf = await shrinkFit(S.nidF, 800, 0.55, 280000), vb = await shrinkFit(S.nidB, 800, 0.55, 280000);
     await window.RB.saveStep({ vf, vb, next: 'profile' });
     showStep('p3');
   } catch (e) { err('e_all2', photoMsg(e)); }
@@ -602,7 +609,7 @@ $('submit').addEventListener('click', () => guard(async () => {
   if (!S.vPic) { err('e_verify', 'মুখ ভেরিফিকেশন শেষ করুন।'); ok = false; }
   if (!ok) { err('e_all3', 'উপরের ঘরগুলো ঠিক করে আবার সাবমিট করুন।'); return; }
   try {
-    const ph = await shrinkImg(S.pPic, 400, 0.7), vc = await shrinkImg(S.vPic, 320, 0.6);
+    const ph = await shrinkFit(S.pPic, 400, 0.7, 180000), vc = await shrinkFit(S.vPic, 320, 0.6, 90000);
     await window.RB.saveStep({ ph, vc, next: 'done' });
     await window.RB.out();
     S.pPic = null; S.vPic = null;
@@ -620,9 +627,16 @@ async function leaveForNow() {
 }
 
 /* ---------- যেখানে থেমেছেন সেখান থেকে শুরু ---------- */
+function showPic(boxId, src) {
+  const box = $(boxId); box.textContent = '';
+  const im = document.createElement('img'); im.alt = ''; im.src = src; box.appendChild(im);
+}
 function routeFromDoc(d) {
   S.uid = d.uid; S.uname = d.uname; S.nid = d.nid || '';
   $('dUser').textContent = d.uname;
+  // আগে জমা হওয়া কার্ডের ছবি: আবার তুলতে হবে না
+  if (d.vf) { S.nidF = d.vf; showPic('nidF', d.vf); }
+  if (d.vb) { S.nidB = d.vb; showPic('nidB', d.vb); }
   const nx = d.next || 'done'; // পুরোনো একাউন্টে next নেই, সেগুলো সম্পূর্ণ ধরা হবে
   if (nx === 'done') {
     me = { u: d.uname, name: d.name, status: d.st, bal: 0 };
@@ -674,38 +688,72 @@ $('aOut').addEventListener('click', async () => { me = null; if (window.RB) awai
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, doc, getDoc, writeBatch, serverTimestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, doc, getDoc, getDocFromServer, writeBatch, serverTimestamp, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 const CFG = { apiKey: "AIzaSyArdGmXSXaANEkwslCrOF9wNnHQ1Pd6Gv0", authDomain: "orget-b43f7.firebaseapp.com", projectId: "orget-b43f7", appId: "1:975948265570:web:5904a3972181a63b7ab93b" };
 const CODE = (new URLSearchParams(location.search).get('s') || '').replace(/[^A-Za-z0-9_-]/g, '');
 const PFX = CODE ? 'shops/' + CODE + '/' : '';
 const app = initializeApp(CFG, 'signup');
-const auth = getAuth(app), db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+const auth = getAuth(app);
+// মূল অ্যাপের মতো ডাটাবেসের নাম খোঁজা: আগে "(default)", না পেলে "default"।
+// RB সাথে সাথে তৈরি হয়; প্রতিটি কাজ শুরুতে এই প্রস্তুতির জন্য অপেক্ষা করে।
+const LP = { experimentalAutoDetectLongPolling: true };
+const DBS = {};
+let db = null;
+const ready = (async () => {
+  for (const id of ['(default)', 'default']) {
+    const d = DBS[id] = initializeFirestore(app, LP, id);
+    try {
+      await Promise.race([getDocFromServer(doc(d, 'meta', 'setup')), new Promise((_, r) => setTimeout(() => r({ code: 'timeout' }), 5000))]);
+      db = d; return;
+    } catch (e) { if (e && e.code == 'permission-denied') { db = d; return; } }
+  }
+  db = DBS['(default)'];
+})();
 const ref = p => doc(db, PFX + p);
 const emailOf = u => (CODE ? CODE + '.' : '') + 'rnd_' + u + '-1@orget.app';
 const hex = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); };
 const TAKEN = 'এই ইউজার নেম আগে থেকে নেওয়া আছে।';
+const DUP = 'এই ভোটার কার্ড বা মোবাইল নম্বরে আগে একাউন্ট খোলা আছে। হেল্পলাইনে যোগাযোগ করুন।';
+const STUCK = 'এই ইউজার নেমের আগের একটি অসম্পূর্ণ চেষ্টা আটকে আছে। আগের পাসওয়ার্ড দিয়ে আবার নেক্সট চাপুন, অথবা হেল্পলাইনে যোগাযোগ করুন।';
 const NOT_SAVED = 'একাউন্ট খোলা যায়নি। ইউজার নেম, ভোটার কার্ড বা মোবাইল নম্বর আগে ব্যবহৃত হতে পারে। আবার চেষ্টা করুন, না হলে হেল্পলাইনে যোগাযোগ করুন।';
-window.RB = {
-  async taken(u) { return (await getDoc(ref('loginIndex/' + u))).exists(); },
+const netErr = () => { const x = new Error('ইন্টারনেট সংযোগ দুর্বল বা নেই। আবার চেষ্টা করুন।'); x.code = 'unavailable'; return x; };
+
+const RB = {
+  async taken(u) { await ready; return (await getDoc(ref('loginIndex/' + u))).exists(); },
   async dup(nid, mob) {
+    await ready;
     if ((await getDoc(ref('cidx/n_' + await hex('n|' + nid)))).exists()) return 'nid';
     if ((await getDoc(ref('cidx/p_' + await hex('p|' + mob)))).exists()) return 'mob';
     return '';
   },
-  // একাউন্ট খোলা: শুধু পেজ ১-এর তথ্য। সেশন চালু থাকে, যাতে পরের ধাপের ছবি জমা হয়।
-  async create(d, pw) {
+  // পেজ ১ খোলা। ফেরত: { uid, doc }। doc থাকলে আগের চেষ্টার একাউন্ট, সেখান থেকে রিজিউম হবে।
+  async open(d, pw) {
+    await ready;
     const email = emailOf(d.uname);
+    const signIn = async () => (await signInWithEmailAndPassword(auth, email, pw)).user;
+    // ইউজার নেম সার্ভারে আছে: একই পাসওয়ার্ডে ঢুকতে পারলে এটা এই ইউজারের আগের চেষ্টা (রিজিউম), না হলে "নেওয়া আছে"
+    if (await RB.taken(d.uname)) {
+      let user;
+      try { user = await signIn(); }
+      catch (e) { if (e && e.code === 'auth/network-request-failed') throw netErr(); throw new Error(TAKEN); }
+      const rd = await getDoc(ref('randoms/' + user.uid));
+      if (rd.exists()) return { uid: user.uid, doc: rd.data() };
+      try { await signOut(auth); } catch (x) { }
+      throw new Error(TAKEN);
+    }
+    if (await RB.dup(d.nid, d.mob)) throw new Error(DUP);
     let user;
     try {
       user = (await createUserWithEmailAndPassword(auth, email, pw)).user;
     } catch (e) {
-      if (e.code === 'auth/network-request-failed') { const x = new Error('ইন্টারনেট সংযোগ দুর্বল বা নেই। আবার চেষ্টা করুন।'); x.code = 'unavailable'; throw x; }
-      if (e.code !== 'auth/email-already-in-use') throw new Error(e.code === 'auth/weak-password' ? 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষর দিন।' : NOT_SAVED + ' (কোড: ' + (e.code || 'unknown') + ')');
-      // আগের চেষ্টায় auth তৈরি হয়ে তথ্য লেখা হয়নি (আধা খোলা)। একই পাসওয়ার্ডে ঢুকে সেটাই শেষ করা হবে।
-      try { user = (await signInWithEmailAndPassword(auth, email, pw)).user; }
-      catch (x) { throw new Error(TAKEN); }
+      if (e.code === 'auth/network-request-failed') throw netErr();
+      if (e.code === 'auth/weak-password') throw new Error('পাসওয়ার্ড কমপক্ষে ৬ অক্ষর দিন।');
+      if (e.code !== 'auth/email-already-in-use') throw new Error(NOT_SAVED + ' (কোড: ' + (e.code || 'unknown') + ')');
+      // আগের চেষ্টায় auth তৈরি হলেও তথ্য লেখা হয়নি। একই পাসওয়ার্ডে ঢুকে সেটাই শেষ করা হবে।
+      try { user = await signIn(); }
+      catch (x) { throw new Error(STUCK); }
       const rd = await getDoc(ref('randoms/' + user.uid));
-      if (rd.exists()) { try { await signOut(auth); } catch (x) { } throw new Error(TAKEN); }
+      if (rd.exists()) return { uid: user.uid, doc: rd.data() };
     }
     const uid = user.uid;
     try {
@@ -717,21 +765,24 @@ window.RB = {
       b.set(ref('cidx/p_' + await hex('p|' + d.mob)), { uid, k: 'p', at: serverTimestamp() });
       await b.commit();
     } catch (e) {
-      // লেখা না হলে auth মুছে দেওয়া, যাতে ইউজার নেম আটকে না থাকে
+      // সার্ভার সাড়া না দিলে লেখা হয়েও থাকতে পারে: তখন auth মোছা যাবে না। পরের চেষ্টায় একই পাসওয়ার্ডে রিজিউম হবে।
+      if (e && e.code === 'unavailable') throw netErr();
+      // নিশ্চিতভাবে লেখা হয়নি: auth মুছে দেওয়া, যাতে ইউজার নেম আটকে না থাকে
       try { await user.delete(); } catch (x) { try { await signOut(auth); } catch (y) { } }
-      if (e && e.code === 'unavailable') { const x = new Error('ইন্টারনেট সংযোগ দুর্বল বা নেই। আবার চেষ্টা করুন।'); x.code = 'unavailable'; throw x; }
       throw new Error(NOT_SAVED + ' (কোড: ' + ((e && e.code) || 'unknown') + ')');
     }
-    return uid;
+    return { uid, doc: null };
   },
   // পরের ধাপের তথ্য (ছবি ও next) জমা; শুধু নিজের ডকে, rules অনুযায়ী
   async saveStep(patch) {
+    await ready;
     const u = auth.currentUser;
     if (!u) throw new Error('লগইন নেই। আবার লগইন করুন।');
     await updateDoc(ref('randoms/' + u.uid), patch);
   },
   // পেজ খোলার সময়: চালু সেশন থাকলে সার্ভার থেকে তাজা তথ্য
   async current() {
+    await ready;
     const u = await new Promise(res => { let un = null, done = false; un = onAuthStateChanged(auth, x => { if (!done) { done = true; if (un) un(); res(x); } }); });
     if (!u) return null;
     const rd = await getDoc(ref('randoms/' + u.uid));
@@ -739,6 +790,7 @@ window.RB = {
     return { uid: u.uid, ...rd.data() };
   },
   async login(u, p) {
+    await ready;
     const ix = await getDoc(ref('loginIndex/' + u));
     if (!ix.exists() || ix.data().role != 'random') throw new Error('no');
     await signInWithEmailAndPassword(auth, emailOf(u), p);
@@ -748,6 +800,7 @@ window.RB = {
   },
   async out() { try { await signOut(auth); } catch (e) { } }
 };
+window.RB = RB;
 window.dispatchEvent(new Event('rbready'));
 </script>
 
