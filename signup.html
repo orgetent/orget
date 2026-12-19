@@ -611,6 +611,7 @@ $('submit').addEventListener('click', () => guard(async () => {
   try {
     const ph = await shrinkFit(S.pPic, 400, 0.7, 180000), vc = await shrinkFit(S.vPic, 320, 0.6, 90000);
     await window.RB.saveStep({ ph, vc, next: 'done' });
+    await window.RB.finish();
     await window.RB.out();
     S.pPic = null; S.vPic = null;
     $('dUser').textContent = S.uname;
@@ -718,7 +719,35 @@ const STUCK = 'এই ইউজার নেমের আগের একটি 
 const NOT_SAVED = 'একাউন্ট খোলা যায়নি। ইউজার নেম, ভোটার কার্ড বা মোবাইল নম্বর আগে ব্যবহৃত হতে পারে। আবার চেষ্টা করুন, না হলে হেল্পলাইনে যোগাযোগ করুন।';
 const netErr = () => { const x = new Error('ইন্টারনেট সংযোগ দুর্বল বা নেই। আবার চেষ্টা করুন।'); x.code = 'unavailable'; return x; };
 
+/* তথ্য সম্পূর্ণ হলে: ইউজার ডক, কাস্টমার রেকর্ড, ক্রেডিট হিসাব ও ইউজার নেম দিয়ে খোঁজা (মূল অ্যাপে)।
+   আগে থেকে থাকলে কিছু লেখা হয় না। ব্যর্থ হলে পরের লগইনে মূল অ্যাপ নিজে এটা শেষ করে। */
+// পড়ার অনুমতি না থাকলে "নেই" ধরা হয়; লেখার নিয়ম (rules) তখনো নিজে যাচাই করে
+const safeExists = async p => { try { return (await getDoc(p)).exists(); } catch (e) { return false; } };
+async function completeAccount(uid, d) {
+  const cid = d.uname;
+  const ux = await getDoc(ref('users/' + uid));
+  if (ux.exists()) return;
+  const b = writeBatch(db);
+  if (!(await safeExists(ref('customers/' + cid)))) b.set(ref('customers/' + cid), { name: d.name || '', mob: d.mob || '', nid: d.nid || '', gen: d.gen || '', rnd: true, loan: '', officerId: '', ph: d.ph || '', uid, ct: serverTimestamp() });
+  b.set(ref('users/' + uid), { role: 'customer', name: d.name || '', loginId: cid, cid });
+  if (!CODE) {
+    if (!(await safeExists(ref('creds/c_' + cid)))) b.set(ref('creds/c_' + cid), { b: 0, lid: '', nm: d.name || '', t: 'customer', pf: 0, pl: false, ps: false, lt: '', opened: serverTimestamp(), ta: false, rnd: true });
+    // খোঁজার এন্ট্রি: নতুন হলে তৈরি, আগের r_ এন্ট্রি হলে c_-তে বদলানো (rules নিজে মেলায়)
+    b.set(ref('credidx/' + cid), { acc: 'c_' + cid, nm: d.name || '', t: 'customer', lid: cid });
+  }
+  await b.commit();
+}
+
 const RB = {
+  // তথ্য সম্পূর্ণ করা (শেষ ধাপে, সাইন আউটের আগে)
+  async finish() {
+    await ready;
+    const u = auth.currentUser;
+    if (!u) throw new Error('লগইন নেই। আবার লগইন করুন।');
+    const rd = await getDoc(ref('randoms/' + u.uid));
+    if (!rd.exists()) throw new Error('তথ্য পাওয়া যায়নি।');
+    await completeAccount(u.uid, rd.data());
+  },
   async taken(u) { await ready; return (await getDoc(ref('loginIndex/' + u))).exists(); },
   async dup(nid, mob) {
     await ready;

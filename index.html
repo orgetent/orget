@@ -313,6 +313,18 @@ function rndMeHtml() {
 let RNDT = 'new';
 const rndMiss = x => { const m = []; if (!x.name || x.name.length < 3) m.push('নাম'); if (!x.nid || x.nid.length < 10) m.push('ভোটার কার্ড নম্বর'); if (!/^01[3-9]\d{8}$/.test(x.mob || '')) m.push('মোবাইল'); if (!x.ph) m.push('প্রোফাইল ছবি'); if (!x.vf || !x.vb) m.push('ভোটার কার্ডের ছবি'); if (!x.vc) m.push('ভেরিফিকেশন ছবি'); return m; };
 let RCRED = {};
+/* তথ্য সম্পূর্ণ রেন্ডম ইউজার: কাস্টমার-ধরনের ইউজার ডক, কাস্টমার রেকর্ড, ক্রেডিট হিসাব ও খোঁজার এন্ট্রি (যা নেই শুধু সেটাই) */
+async function rndComplete(u, d) {
+  const cid = d.uname, ops = [];
+  const ex = async p => { try { return (await FB.get(p)).exists; } catch (e) { return false; } };
+  if (!(await ex('users/' + u))) ops.push({ t: 'set', p: 'users/' + u, d: { role: 'customer', name: d.name || '', loginId: cid, cid } });
+  if (!(await ex('customers/' + cid))) ops.push({ t: 'set', p: 'customers/' + cid, d: { name: d.name || '', mob: d.mob || '', nid: d.nid || '', gen: d.gen || '', rnd: true, loan: '', officerId: '', ph: d.ph || '', uid: u, ct: FB.stamp() } });
+  if (!window.__SHOP) {
+    if (!(await ex('creds/c_' + cid))) ops.push({ t: 'set', p: 'creds/c_' + cid, d: { b: 0, lid: '', nm: d.name || '', t: 'customer', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp(), ta: false, rnd: true } });
+    ops.push({ t: 'set', p: 'credidx/' + cid, d: { acc: 'c_' + cid, nm: d.name || '', t: 'customer', lid: cid } });
+  }
+  if (ops.length) await FB.batch(ops);
+}
 /* আগে চালু হওয়া রেন্ডম ইউজারদের credidx এন্ট্রি: মালিকের ডিভাইসে একবার */
 async function rndIdxBackfill() {
   const K = 'orget_rndidx_v1';
@@ -653,7 +665,12 @@ async function enter(u) {
     try { d = await withTimeout(FB.get('users/' + u), 15000, 'timeout'); } catch (e) { stop(); $('#m').innerHTML = '<div class="login"><h2>ডাটাবেসে সংযোগ হচ্ছে না</h2><p class="bad">' + (e.code == 'timeout' ? 'অপেক্ষা করুন, আপডেটের কাজ চলছে। বাংলাদেশ সময় দুপুর ২টার পরে চেষ্টা করুন।' : esc(e.code || e.message)) + '</p><button class="g2" onclick="location.reload()">আবার চেষ্টা করুন</button></div>'; return; }
     if (d.exists && (d.data.role == 'officer' || d.data.role == 'owner')) { try { localStorage.setItem('orget_me_' + u, JSON.stringify({ t: Date.now(), role: d.data.role, d: d.data })); } catch (e) { } }
   }
-  if (!d.exists) { try { const rd = await withTimeout(FB.get('randoms/' + u), 15000, 'timeout'); if (rd.exists) { const lc = (rd.data.lc || 0) + 1; try { await FB.update('randoms/' + u, { lc, ll: FB.stamp() }); rd.data.lc = lc; } catch (e) { } me = { uid: u, role: 'random', ...rd.data }; rndMeLive(u); render(); return; } } catch (e) { }
+  if (!d.exists) { try { const rd = await withTimeout(FB.get('randoms/' + u), 15000, 'timeout'); if (rd.exists) {
+          // তথ্য সম্পূর্ণ, কিন্তু কাস্টমার রেকর্ড নেই (আগের একাউন্ট বা অসম্পূর্ণ ধাপ): এখন তৈরি করে আবার লগইন
+          if (rd.data.next === 'done' && rd.data.uname && !sessionStorage.getItem('orget_rndc_' + u)) {
+            try { await rndComplete(u, rd.data); sessionStorage.setItem('orget_rndc_' + u, '1'); location.reload(); return; } catch (e) { console.warn('rndcomplete', e.code || e.message); }
+          }
+          const lc = (rd.data.lc || 0) + 1; try { await FB.update('randoms/' + u, { lc, ll: FB.stamp() }); rd.data.lc = lc; } catch (e) { } me = { uid: u, role: 'random', ...rd.data }; rndMeLive(u); render(); return; } } catch (e) { }
   stop(); showLogin('এই একাউন্টে এখন প্রবেশের অনুমতি নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
   if (d.data.role == 'universe') { stop(); showLogin('এই একাউন্টটি ইউনিভার্সের। ' + BASEU() + 'tech লিংকে যান।'); try { await FB.signOut(); } catch (e) { } return; }
   if (!['owner', 'manager', 'officer', 'customer'].includes(d.data.role)) { stop(); showLogin('এই একাউন্টের ভূমিকা এখন আর চালু নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
@@ -718,7 +735,8 @@ async function boot() {
 
 /* ---------- ডাটা শোনা ---------- */
 let docUnsub = null, loadedFor = null;
-function wcol(k, col, cons, after) { W.push(FB.watch(col, cons, docs => { D[k] = k == 's' ? docs.map(o => window.pjs('sales', o)) : docs; if (SY[k]) { SY[k] = {}; D[k].forEach(x => SY[k][x.id] = JSON.stringify(x)); } after && after(); rr(); }, e => console.warn(col, e.code))); }
+/* রেন্ডম কাস্টমার (rnd) কিস্তির তালিকায় আসবে না; তারা শুধু রেন্ডম ইউজার তালিকায় দেখা যাবে */
+function wcol(k, col, cons, after) { W.push(FB.watch(col, cons, docs => { D[k] = k == 's' ? docs.map(o => window.pjs('sales', o)) : (k == 'c' ? docs.filter(x => !x.rnd) : docs); if (SY[k]) { SY[k] = {}; D[k].forEach(x => SY[k][x.id] = JSON.stringify(x)); } after && after(); rr(); }, e => console.warn(col, e.code))); }
 function rebuildP() { D.p = D.p.map(p => { if (isA()) p.buy = PC[p.id] || 0; return p; }); SY.p = {}; D.p.forEach(x => SY.p[x.id] = JSON.stringify(x)); }
 /* অফিসারের ডাটা: প্রথমবার সার্ভার থেকে একবার পড়ে ফোনের ক্যাশে থাকে। বের হয়ে আবার ঢুকলে ক্যাশ থেকেই আসে (০ রিড)।
    সার্ভার থেকে নতুন ডাটা শুধু "আপডেট" বাটন চাপলে। নিজের লেখা সাথে সাথে ক্যাশ থেকে দেখায়। */
@@ -737,7 +755,7 @@ async function loadO(server) {
     const [c, s2, p, a, pc, st] = r; CATX = (ow ? r[6] : r[4]) || []; CATX.sort((x, y) => (x.at || 0) - (y.at || 0)); D.tel = (ow ? r[7] : r[5]) || []; D.tcut = {}; (ow ? r[8] : []).forEach(x => { D.tcut[x.id] = x; });
     const dirt = k => new Set((D[k] || []).filter(x => SY[k] && SY[k][x.id] !== JSON.stringify(x)).map(x => x.id)), dC = dirt('c'), dS = dirt('s'), oSC = SY.c || {}, oSS = SY.s || {};
     const keepObj = (k, arr, dset) => { const cur = new Map((D[k] || []).map(x => [x.id, x])); return arr.map(n => { const o = cur.get(n.id); if (!o) return n; if (dset.has(o.id)) return o; Object.keys(o).forEach(key => { if (!(key in n)) delete o[key]; }); Object.assign(o, n); return o; }); };
-    D.c = keepObj('c', c, dC).sort((x, y) => x.loan > y.loan ? 1 : -1); D.s = keepObj('s', s2, dS).map(o => window.pjs('sales', o)).sort((x, y) => (y.ts || 0) - (x.ts || 0)); D.p = p; ACC = {}; a.forEach(x => ACC[x.id] = x.at || 1);
+    D.c = keepObj('c', c, dC).filter(x => !x.rnd).sort((x, y) => x.loan > y.loan ? 1 : -1); D.s = keepObj('s', s2, dS).map(o => window.pjs('sales', o)).sort((x, y) => (y.ts || 0) - (x.ts || 0)); D.p = p; ACC = {}; a.forEach(x => ACC[x.id] = x.at || 1);
     if (ow) { PC = {}; pc.forEach(d => PC[d.id] = d.buy || 0); STAFF = st; try { BK = await FB.get('meta/backup').then(x => x.exists ? { id: 'backup', ...x.data } : null); } catch (e) { } }
     SY.c = {}; D.c.forEach(x => SY.c[x.id] = dC.has(x.id) && oSC[x.id] !== undefined ? oSC[x.id] : JSON.stringify(x)); SY.s = {}; D.s.forEach(x => SY.s[x.id] = dS.has(x.id) && oSS[x.id] !== undefined ? oSS[x.id] : JSON.stringify(x));
     try { MACC = {}; (await rd('macc', isA() ? [] : isM() ? [['mg', '==', sid]] : [['officerId', '==', sid]])).forEach(x => MACC[x.id] = x.mby || 'x'); } catch (e) { }
@@ -3484,7 +3502,7 @@ async function crCustLoad() {
     const r = await FB.get('creds/' + acc);
     const d = r.exists ? r.data : {};
     const rec = r.exists ? await crRecsOf(acc, false) : [];
-    crC = { st: 'ready', has: !!r.exists, bal: d.b || 0, lid: d.lid || '', pl: !!d.pl, ps: !!d.ps, rec, reveal: 0 };
+    crC = { st: 'ready', has: !!r.exists, bal: d.b || 0, lid: d.lid || '', pl: !!d.pl, ps: !!d.ps, ta: d.ta !== false, rec, reveal: 0 };
   } catch (e) { crC = { st: 'ready', has: false, rec: [] }; }
   render();
 }
@@ -3655,10 +3673,23 @@ function crTrEl() {
   crTrWire();
   return crTrR;
 }
+/* ক্রেডিট ট্রান্সফার ও এফেলেট মার্কেটিং: প্রথমবার একবার ২০ ক্রেডিট কেটে চালু */
+function crActOpen() {
+  crDlg('ক্রেডিট ট্রান্সফার চালু', `<p class="mut">ক্রেডিট ট্রান্সফার আর এফেলেট মার্কেটিং চালু করতে ২০ ক্রেডিট লাগবে।</p>`, 'কনফার্ম', async (v, setMsg) => {
+    if (!(crC.bal >= 20)) { setMsg('আগে ২০ নিন, ব্যালেন্সে ২০ ক্রেডিট রেখে আবার চেষ্টা করুন।'); return false; }
+    crPinAsk('২০ ক্রেডিট কেটে ক্রেডিট ট্রান্সফার ও এফেলেট মার্কেটিং চালু হবে। পিন দিয়ে কনফার্ম করুন।', async pin => {
+      await crCall('creditActivate', { pin });
+      flash('ক্রেডিট ট্রান্সফার ও এফেলেট মার্কেটিং চালু হয়েছে ✓');
+      crReload();
+    }, '');
+    return false;
+  });
+}
 function crTrOpen() {
   if (!crC.has) return;
   if (crC.pl) { flash('হিসাব লক। মালিকের সাথে যোগাযোগ করুন।'); return; }
   if (!crC.ps) { flash('আগে ⋮ → সেটিংস থেকে ক্রেডিট পিন সেট করুন।'); return; }
+  if (crC.ta === false) { crActOpen(); return; }
   crTrEl();
   crTrS('lid').value = ''; crTrS('e1').textContent = ''; crTrS('nx1').disabled = true; crTrShow('p1');
   setTimeout(() => crTrS('lid').focus(), 50);
@@ -4381,6 +4412,24 @@ const crDirect = {
     ]);
     return { id, toLid: to.lid, toName: to.nm || '', amount, ref: ref || '' };
   },
+  async creditActivate({ pin }) {
+    const acc = crAcc();
+    if (!acc.startsWith('c_')) throw new Error('এই হিসাবে চালু করার দরকার নেই।');
+    const p = await crVerifyPin(pin);
+    const sd = await FB.get('creds/' + acc);
+    if (!sd.exists) throw new Error('আপনার ক্রেডিট হিসাব চালু নেই।');
+    if (sd.data.ta !== false) return { ok: true, already: true };
+    if (sd.data.rnd) { const rv = await FB.get('randoms/' + me.uid); if (!rv.exists || rv.data.st !== 'verified') throw new Error('ভেরিফাই হওয়ার পর ক্রেডিট ট্রান্সফার ও এফেলেট মার্কেটিং চালু করতে পারবেন।'); }
+    if ((+sd.data.b || 0) < 20) throw new Error('আগে ২০ নিন, ব্যালেন্সে ২০ ক্রেডিট রেখে আবার চেষ্টা করুন।');
+    const id = crNewTrx();
+    await FB.batch([
+      { t: 'set', p: 'ctx/' + id, d: { id, k: 'act', f: acc, t: 'vpool', fl: sd.data.lid || '', tl: 'VF', fn: sd.data.nm || '', tn: 'ভেরিফাই কেডিট', a: 20, ref: '', by: me.uid, at: FB.stamp(), ph: p.h } },
+      { t: 'update', p: 'creds/' + acc, d: { b: FB.incr(-20), ta: true, lt: id } },
+      { t: 'update', p: 'creds/vpool', d: { b: FB.incr(20), lt: id } },
+      { t: 'set', p: 'vfee/' + id, d: { id, uid: acc, nm: sd.data.nm || '', by: me.uid, ms: Date.now(), a: 20 } }
+    ]);
+    return { ok: true, id };
+  },
   async creditTopUp({ toLid, amount, pin }) {
     if (!isA()) throw new Error('শুধু মালিক এটা করতে পারবে।');
     const p = await crVerifyPin(pin);
@@ -4409,7 +4458,7 @@ const crDirect = {
     if ((await FB.get('creds/' + acc)).exists) throw new Error('এই হিসাব আগে থেকেই চালু আছে।');
     if ((await FB.get('credidx/' + lid)).exists) throw new Error('এই আইডি আগে থেকেই ব্যবহৃত।');
     await FB.batch([
-      { t: 'set', p: 'creds/' + acc, d: { b: 0, lid, nm: nm || '', t, pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp() } },
+      { t: 'set', p: 'creds/' + acc, d: { b: 0, lid, nm: nm || '', t, pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp(), ...(acc.startsWith('c_') ? { ta: false } : {}) } },
       { t: 'set', p: 'credidx/' + lid, d: { acc, nm: nm || '', t, lid } }
     ]);
     return { ok: true, lid };
@@ -4617,16 +4666,8 @@ const A = {
     try {
       if (window.__SHOP) { await FB.update('randoms/' + id, { st: 'verified', by: mySid(), at: FB.stamp() }); }
       else {
-        const c = await FB.get('creds/r_' + id);
-        if (!c.exists || (+c.data.b || 0) < 20) { alert('ক্রেডিট ২০ বা বেশি নেই'); render(); return; }
-        const nt = [...(x.nt || []), { t: 'ভেরিফিকেশন সম্পূর্ণ হয়েছে। ২০ ক্রেডিট কাটা হয়েছে।', at: Date.now() }];
-        const vid = 'v' + crRand(8);
-        await FB.batch([
-          { t: 'update', p: 'creds/r_' + id, d: { b: (+c.data.b || 0) - 20 } },
-          { t: 'update', p: 'randoms/' + id, d: { st: 'verified', by: mySid(), at: FB.stamp(), fee: 20, nt } },
-          { t: 'set', p: 'vfee/' + vid, d: { id: vid, uid: id, nm: x.name || '', by: mySid(), ms: Date.now(), a: 20 } },
-          { t: 'update', p: 'creds/vpool', d: { b: FB.incr(20), lt: vid } }
-        ]);
+        const nt = [...(x.nt || []), { t: 'ভেরিফিকেশন সম্পূর্ণ হয়েছে।', at: Date.now() }];
+        await FB.update('randoms/' + id, { st: 'verified', by: mySid(), at: FB.stamp(), nt });
       }
       flash('ভেরিফাই হয়েছে ✓');
     } catch (e) { alert('ভেরিফাই করা যায়নি: ' + (e.code || e.message)); }
@@ -4635,11 +4676,12 @@ const A = {
   rndAct: async id => {
     const x = RND.find(r => r.id == id); if (!x || !isA()) return;
     if (!x.uname) { alert('এই ইউজারের ইউজার নেম নেই।'); return; }
+    if (x.next === 'done') { alert('এই ইউজার তথ্য সম্পূর্ণ করে কাস্টমার হয়েছে। ক্রেডিট হিসাব নিজে থেকেই খোলা আছে।'); return; }
     try {
       const ix = await FB.get('credidx/' + x.uname);
       if (ix.exists && ix.data.acc !== 'r_' + id) throw new Error('এই ইউজার নেম ক্রেডিট তালিকায় আগে থেকে আছে।');
       await FB.batch([
-        { t: 'set', p: 'creds/r_' + id, d: { b: 0, lid: x.uname, nm: x.name || '', t: 'r', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp() } },
+        { t: 'set', p: 'creds/r_' + id, d: { b: 0, lid: x.uname, nm: x.name || '', t: 'r', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp(), ta: false } },
         { t: 'set', p: 'credidx/' + x.uname, d: { acc: 'r_' + id, nm: x.name || '', t: 'random', lid: x.uname } }
       ]);
       flash('ক্রেডিট চালু হয়েছে ✓');
@@ -4795,7 +4837,7 @@ const A = {
   crOpen: async () => { if (!CR_ON() || !canAct()) return; view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
   crBack: () => { view = null; render(); scrollTo(0, 0); },
   rndList: () => { if (!rndCan()) return; view = { t: 'rndL' }; render(); scrollTo(0, 0); },
-  crSend: () => crSendForm(),
+  crSend: () => (crC.ta === false ? crActOpen() : crSendForm()),
   crTopUp: () => crTopUpForm(),
   vpOpen: () => { if (!isA() || !CR_ON()) return; view = { t: 'vp' }; vpSt = { st: 'loading' }; render(); scrollTo(0, 0); vpLoad(); },
   vpBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
