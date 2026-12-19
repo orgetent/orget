@@ -2853,7 +2853,8 @@ async function afLook(tid, v) {
   catch (e) { el.textContent = ''; }
 }
 function afV() {
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button></div>';
+  /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -2873,20 +2874,23 @@ async function afNextNo() {
   for (let i = 0; i < 100000; i++, n++) { const sl = await FB.get('tslot/' + AF_MASTER + '_' + n); if (!sl.exists) return String(n); }
   throw new Error('নম্বর পাওয়া যায়নি');
 }
-/* ডায়াগনস্টিক: বসানো ব্যর্থ হলে শুধু পড়ে দেখায় কোন ডকের অবস্থা কী (কিছু লেখে না) */
+/* ডায়াগনস্টিক: বসানো ব্যর্থ হলে শুধু পড়ে দেখায় কোন ডকের অবস্থা ও ধরন কী (কিছু লেখে না) */
 async function afDiagMsg(e, up, pos) {
   const code = (e && (e.code || e.message)) || 'অজানা';
+  const tv = v => (v === undefined ? 'নেই' : (typeof v + ':' + JSON.stringify(v)));
   const shape = d => {
     if (!d) return 'নেই';
     const aT = Array.isArray(d.a) ? 'অ্যারে(' + d.a.length + ')' : (d.a === undefined ? 'নেই' : typeof d.a);
-    const f = v => (v === undefined ? 'নেই' : (v === '' ? 'খালি' : String(v)));
-    return 'ফিল্ড[' + Object.keys(d).sort().join(',') + '] a:' + aT + ' rf:' + f(d.rf) + ' up:' + f(d.up) + ' pos:' + f(d.pos);
+    return 'id=' + tv(d.id) + ' rf=' + tv(d.rf) + ' up=' + tv(d.up) + ' pos=' + tv(d.pos) + ' a=' + aT + ' ফিল্ড[' + Object.keys(d).sort().join(',') + ']';
   };
-  const read = async p => { try { const r = await FB.get(p); return r.exists ? shape(r.data) : 'নেই'; } catch (x) { return 'পড়া যায়নি(' + (x.code || x.message) + ')'; } };
-  const mine = await read('tree/' + me.cid), par = await read('tree/' + up);
+  const read = async (p, f) => { try { const r = await FB.get(p); return r.exists ? f(r.data) : 'নেই'; } catch (x) { return 'পড়া যায়নি(' + (x.code || x.message) + ')'; } };
+  const user = await read('users/' + me.uid, d => 'cid=' + tv(d.cid) + ' role=' + tv(d.role));
+  const mine = await read('tree/' + me.cid, shape);
+  const par = await read('tree/' + up, shape);
   let slot; try { slot = (await FB.get('tslot/' + up + '_' + pos)).exists ? 'আছে' : 'নেই'; } catch (x) { slot = 'পড়া যায়নি(' + (x.code || x.message) + ')'; }
-  console.warn('afPlace diag', { code, message: e && e.message, mine, par, slot });
-  return 'বসানো হয়নি। ত্রুটি: ' + code + ' | নিজের ডক: ' + mine + ' | প্লেসমেন্ট ডক ' + up + ': ' + par + ' | স্লট ' + up + '_' + pos + ': ' + slot;
+  const info = { code, message: e && e.message, meCid: tv(me.cid), user, mine, par, slot };
+  console.warn('afPlace diag', info);
+  return 'বসানো হয়নি। ত্রুটি: ' + code + ' | অ্যাপের cid: ' + info.meCid + ' | ইউজার ডক: ' + user + ' | নিজের tree: ' + mine + ' | প্লেসমেন্ট tree ' + up + ': ' + par + ' | স্লট ' + up + '_' + pos + ': ' + slot;
 }
 async function afPlace() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
