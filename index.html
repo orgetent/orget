@@ -2968,7 +2968,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৫</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৬</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -2989,7 +2989,7 @@ async function afNextNo() {
   throw new Error('নম্বর পাওয়া যায়নি');
 }
 /* ডায়াগনস্টিক: বসানো ব্যর্থ হলে শুধু পড়ে দেখায় কোন ডকের অবস্থা ও ধরন কী (কিছু লেখে না) */
-async function afDiagMsg(e, up, pos) {
+async function afDiagMsg(e, up, pos, req) {
   const code = (e && (e.code || e.message)) || 'অজানা';
   const tv = v => (v === undefined ? 'নেই' : (typeof v + ':' + JSON.stringify(v)));
   const shape = d => {
@@ -3004,7 +3004,8 @@ async function afDiagMsg(e, up, pos) {
   let slot; try { slot = (await FB.get('tslot/' + up + '_' + pos)).exists ? 'আছে' : 'নেই'; } catch (x) { slot = 'পড়া যায়নি(' + (x.code || x.message) + ')'; }
   const info = { code, message: e && e.message, meCid: tv(me.cid), user, mine, par, slot };
   console.warn('afPlace diag', info);
-  return 'বসানো হয়নি। ত্রুটি: ' + code + ' | অ্যাপের cid: ' + info.meCid + ' | ইউজার ডক: ' + user + ' | নিজের tree: ' + mine + ' | প্লেসমেন্ট tree ' + up + ': ' + par + ' | স্লট ' + up + '_' + pos + ': ' + slot;
+  const rulesData = req ? ' | রুলস পরীক্ষার ডেটা (Rules playground-এ এটা বসান): ' + JSON.stringify({ uid: me.uid, requestAuthUid: me.uid, tree: { path: 'tree/' + me.cid, op: 'update', data: req.tree }, slot: { path: 'tslot/' + up + '_' + pos, op: 'create', data: req.slot } }) : '';
+  return 'বসানো হয়নি। ত্রুটি: ' + code + ' | অ্যাপের cid: ' + info.meCid + ' | ইউজার ডক: ' + user + ' | নিজের tree: ' + mine + ' | প্লেসমেন্ট tree ' + up + ': ' + par + ' | স্লট ' + up + '_' + pos + ': ' + slot + rulesData;
 }
 async function afPlace() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
@@ -3056,7 +3057,7 @@ async function afPlace() {
         // অন্য কেউ এই মুহূর্তে স্লট নিয়ে থাকলে আবার পরের খালি স্লট খোঁজা হবে
         let taken = false;
         try { taken = (await FB.get('tslot/' + up + '_' + pos)).exists; } catch (z) { }
-        if (!taken) { setMsg(await afDiagMsg(e, up, pos)); return false; }
+        if (!taken) { setMsg(await afDiagMsg(e, up, pos, { tree: { rf, up, pos, a: (pd.a || []).concat([up + '|' + pos]), nm: afNm() }, slot: { by: me.cid, up, pos } })); return false; }
       }
     }
     setMsg('প্লেসমেন্ট খালি নেই, অন্য একাউন্ট দিন।'); return false;
