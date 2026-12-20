@@ -695,7 +695,7 @@ async function enter(u) {
   stop(); showLogin('এই একাউন্টে এখন প্রবেশের অনুমতি নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
   if (d.data.role == 'universe') { stop(); showLogin('এই একাউন্টটি ইউনিভার্সের। ' + BASEU() + 'tech লিংকে যান।'); try { await FB.signOut(); } catch (e) { } return; }
   if (!['owner', 'manager', 'officer', 'customer'].includes(d.data.role)) { stop(); showLogin('এই একাউন্টের ভূমিকা এখন আর চালু নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
-  me = { uid: u, ...d.data }; RNDV = false; if (isC() && me.cid) FB.get('tree/' + me.cid).then(t => { const nm = String(me.name || ''); if (!t.exists) return FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm, at: FB.stamp() }); if ((t.data.nm || '') !== nm) return FB.update('tree/' + me.cid, { nm }); }).catch(() => { }); if (isC()) FB.get('randoms/' + u).then(rd => { if (rd.exists && rd.data.st === 'verified') { RNDV = true; rr(); } }).catch(() => { }); if (isA()) ensureLoanBase().catch(() => { }); try { rcLoad(); } catch (e) { } stop(); tab = (isC() && !FEAT.shop) ? 'me' : 'home'; view = null; q = '';
+  me = { uid: u, ...d.data }; RNDV = false; if (isC() && me.cid) FB.get('tree/' + me.cid).then(t => { const nm = [...String(me.name || '')].slice(0, 80).join(''); if (!t.exists) return FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm, at: FB.stamp() }); if ((t.data.nm || '') !== nm) return FB.update('tree/' + me.cid, { nm }); }).catch(() => { }); if (isC()) FB.get('randoms/' + u).then(rd => { if (rd.exists && rd.data.st === 'verified') { RNDV = true; rr(); } }).catch(() => { }); if (isA()) ensureLoanBase().catch(() => { }); try { rcLoad(); } catch (e) { } stop(); tab = (isC() && !FEAT.shop) ? 'me' : 'home'; view = null; q = '';
   $('#m').innerHTML = loaderHTML();
   if (isC()) {
     try {
@@ -2809,6 +2809,70 @@ function dAddrDlg() {
 /* ---------- অ্যাফিলিয়েট: রেফার ও প্লেসমেন্ট (একবারই বসে) ---------- */
 /* অ্যাফিলিয়েট মার্কেটিং লোডিং: ফুল স্ক্রিন GIF, ৫ সেকেন্ড পর নিজে বন্ধ (GIF গিটহাবে: orgetent/orget) */
 const AF_LOAD_GIF = 'https://orgetent.github.io/orget/loading.gif';
+/* ---------- অ্যাফিলিয়েট মার্কেটিং সেটিংস (শুধু মালিক) — শতাংশ afset/rates-এ যায় ---------- */
+let AFS = null;
+const AFS_HEADS = [['cashbackBp', 'ক্যাশব্যাক (ক্রেতা)'], ['refBp', 'রেফার কমিশন'], ['genHeadBp', 'জেনারেশন কমিশন'], ['royBp', 'রয়্যালটি (আপাতত কোম্পানি)'], ['progBp', 'প্রোগ্রাম এরেঞ্জ (আপাতত কোম্পানি)']];
+const afsPct = v => (v == null || v === '' || isNaN(+v)) ? '' : String(+(+v / 100).toFixed(2));
+async function afSetLoad() {
+  let d = null;
+  try { const r = await FB.get('afset/rates'); d = r.exists ? r.data : null; } catch (e) { d = null; }
+  AFS = { st: 'ready', d: d || {} };
+  if (view && view.t == 'afset') render();
+}
+function afSetPreview() {
+  const el = $('#afsSum'); if (!el) return;
+  const pv = id => { const n = parseFloat(String((($('#' + id)) || {}).value || '0')); return isFinite(n) && n >= 0 ? n : 0; };
+  const five = AFS_HEADS.reduce((a, [k]) => a + pv('afs_' + k), 0);
+  const g = Array.from({ length: 10 }, (_, i) => pv('afs_g' + i)).reduce((a, b) => a + b, 0);
+  el.textContent = 'পাঁচ খাত মোট ' + five.toFixed(2) + '% · বাকি ' + Math.max(0, 100 - five).toFixed(2) + '% অন্যান্য (কোম্পানিতে যাবে)। জেনারেশন ১–১০ মোট ' + g.toFixed(2) + '% · বাকি ' + Math.max(0, 100 - g).toFixed(2) + '% অন্যান্য (কোম্পানিতে যাবে)।';
+}
+function afSetV() {
+  const back = '<div class="bar"><button class="g2" data-a="afSetBack">← ফিরে যান</button></div>';
+  if (!isO()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
+  if (!AFS || AFS.st != 'ready') return back + '<p class="mut">লোড হচ্ছে…</p>';
+  const d = AFS.d || {};
+  const inp = (id, label) => `<label>${label} (%)<input id="${id}" inputmode="decimal" autocomplete="off" value="${afsPct(d[id.slice(4)])}" placeholder="0" oninput="afSetPreview()"></label>`;
+  const heads = AFS_HEADS.map(([k, t]) => inp('afs_' + k, t)).join('');
+  const gens = Array.from({ length: 10 }, (_, i) => `<label>জেনারেশন ${i + 1} (%)<input id="afs_g${i}" inputmode="decimal" autocomplete="off" value="${afsPct((d.genBp || [])[i])}" placeholder="0" oninput="afSetPreview()"></label>`).join('');
+  return back + `<h2>অ্যাফিলিয়েট মার্কেটিং সেটিংস</h2>
+    <p class="mut">লাভের শতাংশ বসান। সেভ করার পর থেকে নতুন অর্ডারে প্রযোজ্য হবে। আগের অর্ডারের ভাগ আগের শতাংশেই থাকবে।</p>
+    <h3>কোম্পানির ভাগ</h3>${inp('afs_companyBp', 'কোম্পানির ভাগ (লাভের)')}
+    <h3>পাঁচ খাত (কোম্পানির ভাগের পর বাকি ১০০% এর ওপর)</h3>${heads}
+    <h3>জেনারেশন কমিশন: জেনারেশন ১–১০ (জেনারেশন পুলের ওপর)</h3>${gens}
+    <p id="afsSum" class="mut"></p>
+    <div class="bar"><button data-a="afSetSave">সেভ করুন</button></div><p id="afsE" class="bad"></p>`;
+}
+async function afSetSave() {
+  const err = $('#afsE');
+  const msg = t => { if (err) err.textContent = t; return false; };
+  const bpOf = (id, label) => {
+    const raw = String((($('#' + id)) || {}).value || '').trim();
+    if (raw === '') return 0;
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(raw)) throw new Error(label + ': শতাংশ লিখুন (সর্বোচ্চ দুই দশমিক)');
+    const bp = Math.round(parseFloat(raw) * 100);
+    if (bp < 0 || bp > 10000) throw new Error(label + ': ০ থেকে ১০০ এর মধ্যে হতে হবে');
+    return bp;
+  };
+  let rates;
+  try {
+    rates = {
+      companyBp: bpOf('afs_companyBp', 'কোম্পানির ভাগ'),
+      cashbackBp: bpOf('afs_cashbackBp', 'ক্যাশব্যাক'), refBp: bpOf('afs_refBp', 'রেফার কমিশন'),
+      genHeadBp: bpOf('afs_genHeadBp', 'জেনারেশন কমিশন'), royBp: bpOf('afs_royBp', 'রয়্যালটি'), progBp: bpOf('afs_progBp', 'প্রোগ্রাম এরেঞ্জ'),
+      genBp: Array.from({ length: 10 }, (_, i) => bpOf('afs_g' + i, 'জেনারেশন ' + (i + 1))),
+    };
+  } catch (e) { return msg(e.message); }
+  const five = rates.cashbackBp + rates.refBp + rates.genHeadBp + rates.royBp + rates.progBp;
+  const gsum = rates.genBp.reduce((a, b) => a + b, 0);
+  if (five > 10000) return msg('পাঁচ খাতের যোগফল ১০০% এর বেশি হতে পারবে না।');
+  if (gsum > 10000) return msg('জেনারেশন ১–১০ এর যোগফল ১০০% এর বেশি হতে পারবে না।');
+  if (!confirm('সেভ করবেন? নতুন অর্ডার থেকে এই শতাংশ প্রযোজ্য হবে।')) return false;
+  try { await FB.set('afset/rates', { ...rates, at: FB.stamp(), by: me.uid || '' }); }
+  catch (e) { return msg('সেভ হয়নি: ' + (e.code || e.message)); }
+  AFS = { st: 'ready', d: rates };
+  flash('সেভ হয়েছে ✓');
+  return false;
+}
 function afLoadScreen() {
   const old = document.getElementById('afLd'); if (old) old.remove();
   const el = document.createElement('div'); el.id = 'afLd';
@@ -2820,17 +2884,19 @@ function afLoadScreen() {
 }
 const AF_MASTER = 'rafayet1'; /* মাস্টার আইডি: এর নিচে প্লেসমেন্ট নম্বর ধরে সীমাহীন, L/M/R লাগে না */
 let AF = { st: 'idle' };
-const afNm = () => String((me && me.name) || '');
+const afNm = () => [...String((me && me.name) || '')].slice(0, 80).join(''); /* রুলে নাম ৮০ অক্ষরের বেশি হলে বসানো আটকায়, তাই কেটে নেওয়া হয় */
 async function afLoad() {
   AF = { st: 'loading' };
   try {
     if (crC.st !== 'ready') await crCustLoad();
     let t = await FB.get('tree/' + me.cid);
     if (!t.exists) { await FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm: afNm(), at: FB.stamp() }); t = await FB.get('tree/' + me.cid); }
+    if (!t.exists || !t.data) throw new Error('ট্রি তথ্য পাওয়া যায়নি, আবার চেষ্টা করুন।');
     const mine = t.data;
     const kids = await FB.getDocs('tree', [['up', '==', me.cid]]);
     const legs = me.cid === AF_MASTER ? [[], [], []] : await Promise.all(['L', 'M', 'R'].map(sd => FB.getDocs('tree', [['a', 'array-contains', me.cid + '|' + sd]])));
-    AF = { st: 'ready', mine, kids, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
+    const inc = await FB.getDocs('afin', [['to', '==', me.cid]]);
+    AF = { st: 'ready', mine, kids, inc, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
   } catch (e) { AF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
   if (view && view.t === 'af') render();
 }
@@ -2852,16 +2918,64 @@ async function afLook(tid, v) {
   try { const d = await FB.get('tree/' + id); el.textContent = d.exists ? 'নাম: ' + (d.data.nm || '—') : 'এই আইডি পাওয়া যায়নি'; }
   catch (e) { el.textContent = ''; }
 }
+const AF_TABS = [['refer', 'রেফার ইনকাম'], ['gen', 'জেনারেশন ইনকাম'], ['cashback', 'ক্যাশব্যাক ইনকাম'], ['royalty', 'রয়্যালটি ইনকাম']];
+const fmtP = p => '৳' + ((+p || 0) / 100).toLocaleString('bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function afKindTab(k) {
+  if (k === 'refer' || k === 'refer_missing_to_master') return 'refer';
+  if (k === 'cashback') return 'cashback';
+  if (k === 'royalty') return 'royalty';
+  return /^gen_/.test(k || '') ? 'gen' : '';
+}
+function afKindLabel(k) {
+  const m = /^gen_(\d+)(_empty_to_master)?$/.exec(k || '');
+  if (m) return 'জেনারেশন ' + m[1] + (m[2] ? ' (ফাঁকা, মাস্টারে)' : '');
+  return { refer: 'রেফার', refer_missing_to_master: 'রেফার (রেফারকারী নেই, মাস্টারে)', cashback: 'ক্যাশব্যাক', royalty: 'রয়্যালটি' }[k] || k;
+}
+function afIncomeHtml() {
+  const rows = (AF.inc || []).slice().sort((a, b) => crMs(b.at) - crMs(a.at));
+  const total = rows.reduce((a, r) => a + (+r.amt || 0), 0);
+  const tab = AF.tab || 'refer';
+  const list = rows.filter(r => afKindTab(r.kind) === tab);
+  const subTot = list.reduce((a, r) => a + (+r.amt || 0), 0);
+  const tabs = AF_TABS.map(([k, t]) => `<button class="${k === tab ? '' : 'g2'}" data-a="afTab" data-id="${k}">${t}</button>`).join(' ');
+  const hist = list.map(r => `<div class="it"><div>${esc(afKindLabel(r.kind))}<br><small>অর্ডার ${esc(r.oid)} · ক্রেতা ${esc(r.buyer)}</small></div><div>${fmtP(r.amt)}</div></div>`).join('');
+  return `<h2>মোট আয়: ${fmtP(total)}</h2><div class="bar" style="flex-wrap:wrap">${tabs}</div><p class="mut">এই ট্যাবের মোট: ${fmtP(subTot)}</p>`
+    + (hist || empty('এখনো এই ধরনের আয় নেই।'));
+}
+const AF_FUNDS = ['কোম্পানি', 'রয়্যালটি', 'প্রোগ্রাম এরেঞ্জ', 'অন্যান্য'];
+let AFF = { st: 'idle' };
+function afFundsBtn() { return isO() ? '<h2>চেইন ফান্ড</h2><div class="bar"><button data-a="afFunds">চেইন ফান্ড দেখুন</button></div>' : ''; }
+async function afFundsLoad() {
+  try {
+    const docs = await FB.getDocs('afled', []);
+    const sums = {}; let n = 0;
+    docs.forEach(d => { n++; (d.items || []).forEach(it => { if (it.to === 'COMPANY') { const f = it.fund || 'অন্যান্য'; sums[f] = (sums[f] || 0) + (+it.amt || 0); } }); });
+    AFF = { st: 'ready', sums, n };
+  } catch (e) { AFF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
+  if (view && view.t === 'affund') render();
+}
+function afFundsV() {
+  const back = '<div class="bar"><button class="g2" data-a="afFundsBack">← ক্রেডিট পেজে ফিরুন</button></div>';
+  if (!isO()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
+  if (AFF.st === 'loading' || AFF.st === 'idle') return back + '<p class="mut">লোড হচ্ছে…</p>';
+  if (AFF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AFF.msg));
+  const keys = [...AF_FUNDS, ...Object.keys(AFF.sums).filter(k => !AF_FUNDS.includes(k))];
+  const total = keys.reduce((a, k) => a + (AFF.sums[k] || 0), 0);
+  return back + `<h2>চেইন ফান্ড</h2><p class="mut">কোম্পানির ভাগের প্রতিটি খাত আলাদা ফান্ডে থাকে। অর্ডার: ${bnN(AFF.n)}টি</p>`
+    + keys.map(k => `<div class="it"><div>${esc(k)}</div><div>${fmtP(AFF.sums[k] || 0)}</div></div>`).join('')
+    + `<div class="it"><div><b>মোট</b></div><div><b>${fmtP(total)}</b></div></div>`
+    + `<p class="mut">রয়্যালটি ব্যালেন্স ও প্রমোশন পরের ধাপে।</p>`;
+}
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৫</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
   const m = AF.mine, act = crC.ta !== false;
   const actBox = act ? '' : `<div class="k"><b>চালু নেই</b>ক্রেডিট ট্রান্সফার ও অ্যাফিলিয়েট চালু করতে ২০ ক্রেডিট লাগবে।</div><div class="bar"><button data-a="afAct">২০ ক্রেডিট দিয়ে চালু করুন</button></div>`;
-  if (me.cid === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m);
-  if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m);
+  if (me.cid === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m) + afIncomeHtml();
+  if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m) + afIncomeHtml();
   return back + `<h2>রেফার ও প্লেসমেন্ট বসান</h2><p class="mut">একবার বসালে আর বদলানো যাবে না। অ্যাফিলিয়েট মার্কেটিং করতে আগে এটা বসাতে হবে।</p>` + actBox
     + `<label>রেফারের ইউজার আইডি<input id="af_rf" autocomplete="off" onchange="afLook('af_rfn', this.value)"></label><p id="af_rfn" class="mut"></p>`
     + `<label>প্লেসমেন্টের আইডি (খালি রাখলে রেফারের নিচে বসবে)<input id="af_up" autocomplete="off" placeholder="রেফারের ডাউনলাইনের কোনো আইডি" onchange="afLook('af_upn', this.value)"></label><p id="af_upn" class="mut"></p>`
@@ -2902,6 +3016,7 @@ async function afPlace() {
   const up = up0 || rf;
   if (!CR_ID_OK(up)) return msg('প্লেসমেন্ট আইডি সঠিক নয়।');
   if (up === me.cid) return msg('নিজের নিচে নিজেকে বসানো যাবে না।');
+  if (rf === AF_MASTER && up !== AF_MASTER) return msg('মাস্টার আইডির রেফারে প্লেসমেন্ট খালি রাখুন, তাহলে মাস্টার আইডির নিচেই বসবে।');
   const isMaster = up === AF_MASTER;
   let pd = rfDoc.data;
   if (isMaster) {
@@ -2914,6 +3029,8 @@ async function afPlace() {
     if (!(p.data.a || []).some(x => String(x).startsWith(rf + '|'))) return msg('এই আইডি রেফারের ডাউনলাইনে নেই।');
     pd = p.data;
   }
+  // চক্র আটকানো: প্লেসমেন্টের ডাউনলাইন তালিকায় আমি থাকলে সেখানে বসানো যাবে না
+  if ((pd.a || []).some(x => String(x).startsWith(me.cid + '|'))) return msg('এই আইডি আপনার নিজের ডাউনলাইনে আছে, সেখানে বসানো যাবে না।');
   // খালি স্লট: মাস্টারের নিচে ১,২,৩… ; অন্যথায় প্রথম খালি L, তারপর M, তারপর R (আগে দেওয়া আগে পাবে)
   const findSlot = async () => {
     if (isMaster) return afNextNo();
@@ -2925,6 +3042,8 @@ async function afPlace() {
   const showNo = isMaster ? `, <b>${esc(first)}</b> নম্বরে` : '';
   crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')}), প্লেসমেন্ট <b>${esc(up)}</b> এর নিচে${showNo}।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
     for (let i = 0; i < 3; i++) {
+      // মাস্টারের নম্বর নিশ্চিত করার পর অন্য নম্বরে নীরবে বসানো হবে না
+      if (i > 0 && isMaster) { setMsg('নম্বর ' + first + ' এখন নেওয়া হয়েছে। আবার "বসান" চাপুন।'); return false; }
       const pos = i === 0 ? first : await findSlot();
       if (!pos) { setMsg('প্লেসমেন্ট খালি নেই, অন্য একাউন্ট দিন।'); return false; }
       try {
@@ -3515,7 +3634,7 @@ function render() {
   { const dueB = isA() && !(BK && BK.last && (new Date() - new Date(BK.last + 'T00:00')) / 864e5 < 8); $('#mnb').textContent = (dueB || rqTodo().length || (isA() && AREQ.some(x => x.st == 'p'))) ? '⋮ 🔴' : '⋮'; }
   const want = (view && view.t == 'c') ? view.id : (isC() && tab == 'me' ? me.cid : null); if (want !== loadedFor && canViewDocs()) loadDocs(want);
   { const fr = isC() && tab == 'hm' && !view && $('#m .hfr iframe'); if (fr && fr.getAttribute('src') == HL) { trackLogin(); return; } }
-  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'af' ? afV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
+  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'af' ? afV() : view.t == 'afset' ? afSetV() : view.t == 'affund' ? afFundsV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
   if (isC()) trackLogin();
   if (tab == 's' && !view) { const sf = document.getElementById('sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); A.doSale(sf); }; gSaleNote(); A.saleTot(); } }
 /* ---------- ক্রেডিট (ORGET মূল শোরুম; মালিক/অফিসার/ম্যানেজার) ---------- */
@@ -3674,7 +3793,7 @@ function crV() {
     const ms = crMs(t.at);
     return `<div class="k" style="margin:6px 0;text-align:left"><div><b>${dir}</b> · ${tk(t.a || 0)}</div><small class="mut">${esc(other)}${t.ref ? ' · রেফ: ' + esc(t.ref) : ''}</small><br><small class="mut">${ms ? new Date(ms).toLocaleString('bn-BD', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }) : ''} · TRX ${esc(t.id || '')}</small></div>`;
   }).join('');
-  return back + `<h2>ক্রেডিট</h2>${balCard}${lock}${acts}${isA() ? crOwnerSec() : ''}${isA() ? '<h2>ভেরিফাই কেডিট</h2><div class="bar"><button data-a="vpOpen">ভেরিফাই কেডিট দেখুন</button></div>' : ''}${isA() ? '<h2>অর্ডার কেডিট</h2><div class="bar"><button data-a="opOpen">অর্ডার কেডিট দেখুন</button></div>' : ''}<h2>রেকর্ড</h2>${rec || empty('এখনো কোনো ক্রেডিট লেনদেন নেই।')}`;
+  return back + `<h2>ক্রেডিট</h2>${balCard}${lock}${acts}${isA() ? crOwnerSec() : ''}${afFundsBtn()}${isA() ? '<h2>ভেরিফাই কেডিট</h2><div class="bar"><button data-a="vpOpen">ভেরিফাই কেডিট দেখুন</button></div>' : ''}${isA() ? '<h2>অর্ডার কেডিট</h2><div class="bar"><button data-a="opOpen">অর্ডার কেডিট দেখুন</button></div>' : ''}<h2>রেকর্ড</h2>${rec || empty('এখনো কোনো ক্রেডিট লেনদেন নেই।')}`;
 }
 /* ---------- ক্রেডিট: কাস্টমারের দিক (লেনদেন পেজে বক্স, নোটিফিকেশনে রেকর্ড) ---------- */
 let crC = { st: 'idle' };
@@ -4137,10 +4256,14 @@ async function ecAdv(arg) {
   if (nx == 'confirmed') {
     const pr = await FB.get('products/' + od.pid);
     if (!pr.exists) { alert('পণ্যটি পাওয়া যায়নি। অর্ডার নিশ্চিত করা যাচ্ছে না।'); return; }
+    let ch;
+    try { ch = await afChainOps(od, oid, bn); } catch (e) { alert('হয়নি: ' + (e.message || e)); return; }
     await FB.batch([
       { t: 'update', p: 'products/' + od.pid, d: { qty: FB.incr(-1) } },
-      { t: 'update', p: 'orders/' + oid, d: { st: 'confirmed', trk, bn } }
+      { t: 'update', p: 'orders/' + oid, d: { st: 'confirmed', trk, bn } },
+      ...ch.ops
     ]);
+    if (ch.note) flash(ch.note);
     FB.update('products/' + od.pid, { ls: now }).catch(() => { });
     return;
   }
@@ -4242,6 +4365,159 @@ function ordDV() {
     + `<div class="bar" style="margin-top:10px"><button class="g2" data-a="ordPrint" data-id="${esc(k)}">🖨 প্রিন্ট</button><button class="g2" data-a="ordPdf" data-id="${esc(k)}">⬇ ডাউনলোড (PDF)</button></div>`
     + bottom;
 }
+/* ---------- চেইন ভাগ হিসাব (একই কোড: check/chain-calc.js, পরীক্ষা: chain-calc.test.js) ---------- */
+const AFC = (() => {
+
+/*
+ * ORGET চেইন হিসাব (প্রফিট-শেয়ার) — শুধু হিসাব, কোনো ডাটাবেস বা UI নেই।
+ * টাকা: পয়সা (ইন্টিজার, ১ টাকা = ১০০ পয়সা)। পার্সেন্ট: বেসিস পয়েন্ট (১০০% = 10000)।
+ * প্রতিটি শেয়ার নিচের দিকে ফ্লোর করা হয়; বাকি (রাউন্ডিং) কোম্পানিতে যায়, যাতে মোট সবসময় লাভের সমান হয়।
+ *
+ * ধরা নিয়ম (বোঝানো অনুযায়ী):
+ *  ১. লাভ = (বিক্রি − কেনা)। লাভ ০ বা কম হলে কোনো শেয়ার নেই।
+ *  ২. কোম্পানির ভাগ = লাভের companyBp। বাকি = নতুন ১০০% (N)।
+ *  ৩. পাঁচ খাত, প্রতিটি N-এর ওপর নিজের বেসিস পয়েন্টে:
+ *     - ক্যাশব্যাক → ক্রেতা (শুধু ই-কমার্সে ক্রেডিট বিক্রি; এখানে আলাদা flag ecommerceCredit)
+ *     - রেফার → রেফারকারী (না থাকলে মাস্টার, ধরা)
+ *     - জেনারেশন → জেনারেশন পুল, তারপর ১–১০ জেনারেশনে genBp অনুযায়ী
+ *     - রয়্যালটি → কোম্পানি (আপাতত)
+ *     - প্রোগ্রাম এরেঞ্জ → কোম্পানি (আপাতত)
+ *  ৪. পাঁচ খাতের পার্সেন্ট মিলে ১০০% না হলে বাকি (গ্যাপ) → কোম্পানি ("অন্যান্য")।
+ *  ৫. জেনারেশন পুলের ভেতরে ১–১০ জেনারেশনের পার্সেন্ট মিলে ১০০% না হলে বাকি (গ্যাপ) → কোম্পানি।
+ *  ৬. কোনো জেনারেশনে কেউ না থাকলে ওই জেনারেশনের শেয়ার → মাস্টার।
+ *  ৭. ১০ জেনারেশনের পরের কোনো শেয়ার নেই।
+ */
+
+const BP = 10000;     // ১০০%
+const GENS = 10;      // জেনারেশন সংখ্যা
+const SCHEMA_NOTE = 'ধরা: রেফার না থাকলে ও ফাঁকা জেনারেশনে মাস্টার।';
+
+function isBp(v) {
+  return Number.isInteger(v) && v >= 0 && v <= BP;
+}
+
+function shareOf(base, bp) {
+  // base পয়সা, bp বেসিস পয়েন্ট। ফ্লোর — বাকিটুকু কোম্পানির রাউন্ডিংয়ে যায়।
+  return Math.floor(base * bp / BP);
+}
+
+/**
+ * @param {object} x
+ *   sale, cost        : টাকা (পূর্ণসংখ্যা)
+ *   ecommerceCredit   : true হলে শুধু চেইন/ক্যাশব্যাক হিসাব হবে; false হলে কোনো শেয়ার নেই
+ *   companyBp         : কোম্পানির ভাগ (লাভের %)
+ *   cashbackBp        : ক্যাশব্যাক (N-এর %)
+ *   refBp             : রেফার (N-এর %)
+ *   genHeadBp         : জেনারেশন খাত (N-এর %)
+ *   royBp             : রয়্যালটি (N-এর %) — আপাতত কোম্পানি
+ *   progBp            : প্রোগ্রাম এরেঞ্জ (N-এর %) — আপাতত কোম্পানি
+ *   genBp             : [১০টি] জেনারেশন ১→১০ (জেনারেশন পুলের %)
+ *   buyer             : ক্রেতার আইডি
+ *   referrer          : রেফারকারীর আইডি (না থাকলে null)
+ *   genUp             : [১০টি] জেনারেশন ১→১০-এর আইডি (ফাঁকা হলে null)
+ *   master            : মাস্টার আইডি
+ * @returns {{profit:number, items:Array<{to:string, kind:string, amt:number}>, total:number}}
+ *   amt পয়সায়। items-এর যোগফল সবসময় profit (পয়সায়) সমান।
+ */
+function splitSale(x) {
+  const pct = ['companyBp', 'cashbackBp', 'refBp', 'genHeadBp', 'royBp', 'progBp'];
+  for (const k of pct) if (!isBp(x[k])) throw new Error(k + ' ঠিক নয়');
+  if (!Array.isArray(x.genBp) || x.genBp.length !== GENS) throw new Error('জেনারেশন পার্সেন্ট ১০টি হতে হবে');
+  if (!Array.isArray(x.genUp) || x.genUp.length !== GENS) throw new Error('জেনারেশন তালিকা ১০টি হতে হবে');
+  x.genBp.forEach((b, i) => { if (!isBp(b)) throw new Error('জেনারেশন ' + (i + 1) + ' পার্সেন্ট ঠিক নয়'); });
+  const headSum = x.cashbackBp + x.refBp + x.genHeadBp + x.royBp + x.progBp;
+  if (headSum > BP) throw new Error('পাঁচ খাতের পার্সেন্ট ১০০% এর বেশি হতে পারবে না');
+  const genSum = x.genBp.reduce((a, b) => a + b, 0);
+  if (genSum > BP) throw new Error('জেনারেশন ১–১০ পার্সেন্ট ১০০% এর বেশি হতে পারবে না');
+
+  const items = [];
+  // কোম্পানির ভাগ মালিকের ক্রেডিট পেজে (to: 'COMPANY') যায়, কিন্তু প্রতিটি ভাগ নিজের ফান্ডে আলাদা থাকে
+  const FUND = {
+    company_cut: 'কোম্পানি', royalty_company: 'রয়্যালটি', programme_company: 'প্রোগ্রাম এরেঞ্জ',
+    other_gap_company: 'অন্যান্য', gen_gap_company: 'অন্যান্য',
+  };
+  const add = (to, kind, amt) => { if (amt > 0) items.push({ to, kind, fund: FUND[kind] || null, amt }); };
+
+  const profitTk = x.sale - x.cost;
+  if (!x.ecommerceCredit || !(profitTk > 0)) {
+    return { profit: 0, items, total: 0, note: 'কোনো শেয়ার নেই (ই-কমার্স ক্রেডিট নয় বা লাভ নেই)' };
+  }
+
+  const P = profitTk * 100;                       // লাভ, পয়সায়
+  const companyCut = shareOf(P, x.companyBp);
+  add('COMPANY', 'company_cut', companyCut);
+
+  const N = P - companyCut;                       // নতুন ১০০%
+  const cashback = shareOf(N, x.cashbackBp);
+  const ref = shareOf(N, x.refBp);
+  const pool = shareOf(N, x.genHeadBp);
+  const roy = shareOf(N, x.royBp);
+  const prog = shareOf(N, x.progBp);
+
+  add(x.buyer, 'cashback', cashback);
+  add(x.referrer || x.master, x.referrer ? 'refer' : 'refer_missing_to_master', ref);
+  add('COMPANY', 'royalty_company', roy);
+  add('COMPANY', 'programme_company', prog);
+
+  // জেনারেশন পুল
+  let genGiven = 0;
+  for (let i = 0; i < GENS; i++) {
+    const amt = shareOf(pool, x.genBp[i]);
+    const who = x.genUp[i];
+    if (who) add(who, 'gen_' + (i + 1), amt);
+    else add(x.master, 'gen_' + (i + 1) + '_empty_to_master', amt);
+    genGiven += amt;
+  }
+
+  // গ্যাপ: পাঁচ খাতের গ্যাপ ও জেনারেশনের গ্যাপ — দুটোই কোম্পানিতে
+  const headGiven = cashback + ref + pool + roy + prog;
+  const headGap = N - headGiven;                  // ধরা: পাঁচ খাতের বাকি
+  const genGap = pool - genGiven;                 // জেনারেশন পুলের বাকি
+  add('COMPANY', 'other_gap_company', headGap);
+  add('COMPANY', 'gen_gap_company', genGap);
+
+  const total = items.reduce((a, it) => a + it.amt, 0);
+  if (total !== P) throw new Error('হিসাব মিলছে না: মোট ' + total + ' বনাম লাভ ' + P);
+  return { profit: P, items, total, note: SCHEMA_NOTE };
+}
+
+/** প্রাপকভিত্তিক যোগফল (পয়সা) */
+function totalsByRecipient(result) {
+  const m = {};
+  for (const it of result.items) m[it.to] = (m[it.to] || 0) + it.amt;
+  return m;
+}
+
+return { splitSale, totalsByRecipient, shareOf, BP, GENS };
+
+})();
+
+/* অর্ডার কনফার্মের ভাগ: কেনা দাম ব্রাউজারে পড়ে হিসাব হয়, স্ক্রিনে দেখানো হয় না।
+   রেকর্ড afled/<অর্ডার নম্বর> একই ব্যাচে লেখা হয়; রুলস একবারই লেখা অনুমোদন দেয়। */
+async function afChainOps(od, oid, bn) {
+  if (!od || !od.pid || !od.cid) throw new Error('অর্ডারের তথ্য অসম্পূর্ণ।');
+  const rs = await FB.get('afset/rates');
+  if (!rs.exists) return { ops: [], note: 'চেইন সেটিংস এখনো বসানো হয়নি। অর্ডার ' + oid + ' এর ভাগ লেখা হয়নি।' };
+  const r = rs.data, bp = v => +v || 0;
+  const cs = await FB.get('pcost/' + od.pid);
+  if (!cs.exists) throw new Error('পণ্যের কেনা দাম পাওয়া যায়নি। অর্ডার কনফার্ম হয়নি।');
+  const sale = +od.pp, buy = +cs.data.buy || 0;
+  if (!Number.isInteger(sale) || !Number.isInteger(buy)) throw new Error('দাম পূর্ণ টাকায় নয়। অর্ডার কনফার্ম হয়নি।');
+  const tr = await FB.get('tree/' + od.cid);
+  const ups = (tr.exists && Array.isArray(tr.data.a) ? tr.data.a : []).map(x => String(x).split('|')[0]).reverse();
+  const genUp = Array.from({ length: AFC.GENS }, (_, i) => ups[i] || null);
+  const res = AFC.splitSale({
+    sale, cost: buy, ecommerceCredit: true,
+    companyBp: bp(r.companyBp), cashbackBp: bp(r.cashbackBp), refBp: bp(r.refBp), genHeadBp: bp(r.genHeadBp), royBp: bp(r.royBp), progBp: bp(r.progBp),
+    genBp: Array.from({ length: AFC.GENS }, (_, i) => bp((r.genBp || [])[i])),
+    buyer: od.cid, referrer: tr.exists && tr.data.rf ? tr.data.rf : null, genUp, master: AF_MASTER,
+  });
+  if (!res.items.length) return { ops: [], note: '' };
+  const tos = [...new Set(res.items.map(i => i.to).filter(t => t && t !== 'COMPANY'))];
+  const ins = [];
+  res.items.forEach((it, idx) => { if (it.to !== 'COMPANY') ins.push({ t: 'set', p: 'afin/' + oid + '_' + idx, d: { id: oid + '_' + idx, oid, idx, to: it.to, kind: it.kind, amt: it.amt, buyer: od.cid, at: FB.stamp() } }); });
+  return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items: res.items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...ins], note: '' };
+}
 async function ordConfirm(k) {
   if (!ecAccess()) return;
   const it = ordItems(k);
@@ -4253,17 +4529,21 @@ async function ordConfirm(k) {
   if (!confirm(`${it.length} টি পণ্যের পুরো ${it.length > 1 ? 'প্যাকেজ' : 'অর্ডার'} কনফার্ম করবেন?`)) return;
   const now = Date.now(), bn = (me && me.name) || '';
   let done = 0;
+  const notes = [];
   for (const o of it) {
     try {
+      const ch = await afChainOps(o, o.id, bn);
+      if (ch.note) notes.push(ch.note);
       await FB.batch([
         { t: 'update', p: 'products/' + o.pid, d: { qty: FB.incr(-1) } },
-        { t: 'update', p: 'orders/' + o.id, d: { st: 'confirmed', trk: (o.trk || []).concat({ s: 'confirmed', at: now, bn }), bn } }
+        { t: 'update', p: 'orders/' + o.id, d: { st: 'confirmed', trk: (o.trk || []).concat({ s: 'confirmed', at: now, bn }), bn } },
+        ...ch.ops
       ]);
       done++;
       FB.update('products/' + o.pid, { ls: now }).catch(() => { });
     } catch (e) { alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.code || e.message)); return; }
   }
-  alert('কনফার্ম হয়েছে');
+  alert('কনফার্ম হয়েছে' + (notes.length ? '\n' + notes.join('\n') : ''));
 }
 async function ordStep(arg) {
   const [k, nx] = String(arg).split(':');
@@ -5047,6 +5327,12 @@ const A = {
   ecT: id => { view = { t: 'ecT', id }; render(); scrollTo(0, 0); },
   dAddrEdit: () => dAddrDlg(),
   afOpen: () => { AF = { st: 'idle' }; view = { t: 'af' }; render(); scrollTo(0, 0); afLoadScreen(); },
+  afSet: () => { if (!isO()) return; AFS = { st: 'loading' }; view = { t: 'afset' }; render(); scrollTo(0, 0); afSetLoad(); },
+  afSetBack: () => { view = null; render(); scrollTo(0, 0); },
+  afTab: id => { AF.tab = id; render(); },
+  afFunds: async () => { if (!isO()) return; AFF = { st: 'loading' }; view = { t: 'affund' }; render(); scrollTo(0, 0); await afFundsLoad(); },
+  afFundsBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
+  afSetSave: () => afSetSave(),
   afBack: () => { view = null; render(); scrollTo(0, 0); },
   afAct: () => crActOpen(),
   afPlace: () => afPlace(),
@@ -5771,6 +6057,7 @@ const A = {
     d.innerHTML = `<h3>${esc(me.name)} <span class="tag">${RL[me.role]}</span></h3>`
       + (isC() ? it('mRef', 'রিফ্রেশ', 'নতুন কিস্তি ও খবর আনুন') + (CR_ON() ? it('crStmt', 'ক্রেডিট স্টেটমেন্ট') + it('custSet', 'সেটিংস') : '') : it('mRef', 'আপডেট', 'সার্ভার থেকে নতুন ডাটা আনুন'))
       + (isA() ? it('ecS', '🛒 ই-কমার্স সেটিং', 'পণ্য অর্ডার ও অর্ডার গ্রহণের এক্সেস') : ECME ? it('ecS', '🛒 ই-কমার্স অর্ডার', 'অর্ডার গ্রহণ ও ডেলিভারি') : '')
+      + (isO() ? it('afSet', 'অ্যাফিলিয়েট মার্কেটিং সেটিংস', 'চেইনের শতাংশ বসান (শুধু মালিক)') : '')
       + (isA() ? it('accessPanel', '🔐 এক্সেস', 'ম্যানেজার ও অফিসার কোন কাজ করতে পারবেন') + it('mgSync', '🔁 কাঠামো মেলান', 'কাস্টমারের লগইন-তালিকায় ম্যানেজার ও অফিসার বসান (একবার চাপুন)') + it('areqPanel', 'অফিসারের আবেদন' + (AREQ.filter(x => x.st == 'p').length ? ' 🔴 ' + bnN(AREQ.filter(x => x.st == 'p').length) + 'টি নতুন' : ''), 'ম্যানেজারের পাঠানো নতুন অফিসারের আবেদন') + it('noticePanel', 'নোটিশ', 'কাস্টমারের লেনদেন পাতায় ছবি ও লেখা (৫টি পর্যন্ত)') + it('attQr', 'হাজিরা QR ও সময়', 'অফিসে টাঙানোর QR, অফিস শুরুর সময়') + it('staffPanel', 'স্টাফ ও লগইন', 'অফিসার ও ম্যানেজার যোগ, পাসওয়ার্ড বদল, অ্যাক্সেস বন্ধ') + it('transferPanel', 'কাস্টমার ট্রান্সফার', 'এক অফিসারের সব কাস্টমার আরেক অফিসারকে দিন') + it('bkPanel', 'ব্যাকআপ সিস্টেম', 'ডাটা সংরক্ষণ ও ফেরত বসানো') + it('fillNames', 'বিক্রির রেকর্ডে পণ্যের নাম বসান', 'পণ্য মোছার আগে একবার চালান') : '')
       + (isA() || isO() ? it('reqPanel', 'আবেদন' + (rqTodo().length ? ' 🔴 ' + bnN(rqTodo().length) + 'টি নতুন' : ''), 'বিস্তারিত দেখা ও একাউন্ট ট্রান্সফারের আবেদন') : '') + (isA() ? it('idxBuild', 'গোপন তালিকা তৈরি', 'NID ও মোবাইল মেলানোর তালিকা (পুরনো কাস্টমারদের জন্য একবার চালান)') : '') + (isA() ? it('cidxBuild', 'কাস্টমার সূচক মেলান', 'পুরনো কাস্টমারের NID ও মোবাইল নতুন একাউন্ট যাচাইয়ের জন্য একবার চালান') : '')
       + ((isA() || (me.role == 'officer' && can('map'))) ? it('mapPanel', 'ম্যাপ', 'অফিস, কাস্টমারের পিন ও আপনার অবস্থান') : '') + (me.role == 'officer' ? it('attPanel', 'আমার হাজিরা', 'আজকের হাজিরা ও এই মাসের তালিকা') : '') + (!isA() && !isC() && me.role == 'officer' ? it('myProf', 'প্রোফাইল', 'আমার কালেকশন, হাতে থাকা টাকা ও মাসওয়ারি হিসাব') : '') + (canAct() ? it('loginPanel', 'লগইন তালিকা', 'কোন কাস্টমার কখন ও কতবার ঢুকেছে') : '') + it('mOut', 'বের হন', '') + '<div class="r"><button class="g2" data-a="x">বন্ধ</button></div>'; d.showModal(); },
