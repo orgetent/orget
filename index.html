@@ -151,6 +151,19 @@ details.mrec{background:var(--card);border:1px solid var(--line);border-radius:1
 .afg-num span{flex:1;min-width:0;word-break:break-word}
 .afg-num small{color:#64748b}
 .afg-box small{display:block}
+.afg2{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%}
+.afg2-top{display:flex;gap:8px;width:100%}
+.afg2-top>.afn{flex:1;min-width:0}
+.afg2-me{width:55%;max-width:260px}
+.afg2-vline{width:2px;height:14px;background:var(--ac)}
+.afg2-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.afg2-grp{display:flex;flex-direction:column;gap:6px;min-width:0}
+.afg2-sub{display:flex;flex-direction:column;gap:4px}
+.afg2-grid9{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.afn{border:1.5px solid var(--ac);border-radius:10px;padding:6px 4px;text-align:center;min-width:0;background:var(--card);overflow:hidden}
+.afn b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.afn small{display:block;font-size:10px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.afn-e{border-style:dashed;opacity:.45;background:transparent;min-height:40px}
 </style>
 <script>
 window.FIREBASE_CONFIG = {
@@ -2828,7 +2841,7 @@ function afSetPreview() {
 }
 function afSetV() {
   const back = '<div class="bar"><button class="g2" data-a="afSetBack">← ফিরে যান</button></div>';
-  if (!isO()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
+  if (!isA()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
   if (!AFS || AFS.st != 'ready') return back + '<p class="mut">লোড হচ্ছে…</p>';
   const d = AFS.d || {};
   const inp = (id, label) => `<label>${label} (%)<input id="${id}" inputmode="decimal" autocomplete="off" value="${afsPct(d[id.slice(4)])}" placeholder="0" oninput="afSetPreview()"></label>`;
@@ -2893,22 +2906,44 @@ async function afLoad() {
     if (!t.exists) { await FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm: afNm(), at: FB.stamp() }); t = await FB.get('tree/' + me.cid); }
     if (!t.exists || !t.data) throw new Error('ট্রি তথ্য পাওয়া যায়নি, আবার চেষ্টা করুন।');
     const mine = t.data;
+    if (me.cid !== AF_MASTER) await afEnsureSlots(me.cid).catch(() => { });
     const kids = await FB.getDocs('tree', [['up', '==', me.cid]]);
     const legs = me.cid === AF_MASTER ? [[], [], []] : await Promise.all(['L', 'M', 'R'].map(sd => FB.getDocs('tree', [['a', 'array-contains', me.cid + '|' + sd]])));
     const inc = await FB.getDocs('afin', [['to', '==', me.cid]]);
-    AF = { st: 'ready', mine, kids, inc, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
+    const upD = mine.up && mine.up !== me.cid ? await FB.get('tree/' + mine.up) : null;
+    const rfD = mine.rf ? await FB.get('tree/' + mine.rf) : null;
+    const kidIds = kids.map(k => k.id);
+    const grand = kidIds.length ? await FB.getDocs('tree', [['up', 'in', kidIds]]) : [];
+    const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '' } : null;
+    const rfN = rfD && rfD.exists ? { id: mine.rf, nm: rfD.data.nm || '' } : null;
+    AF = { st: 'ready', mine, kids, inc, grand, upN, rfN, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
   } catch (e) { AF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
   if (view && view.t === 'af') render();
 }
 function afGraph(m) {
+  const N = (d, label) => d
+    ? `<div class="afn"><small>${esc(label || '')}</small><b>${esc(d.nm || '—')}</b><small>${esc(d.id)}</small></div>`
+    : `<div class="afn afn-e"></div>`;
   if (me.cid === AF_MASTER) {
-    const list = AF.kids.slice().sort((x, y) => (+x.pos || 0) - (+y.pos || 0))
-      .map(k => `<div class="afg-num"><b>${bnN(k.pos)}</b><span>${esc(k.nm || '—')}</span><small>${esc(k.id)}</small></div>`).join('');
-    return `<div class="afg"><p class="afg-cnt">মোট প্লেসমেন্ট: ${bnN(AF.kids.length)}</p><div class="afg-list">${list || '<p class="mut">এখনো কেউ বসেনি।</p>'}</div></div>`;
+    const byNo = {};
+    AF.kids.forEach(k => { byNo[+k.pos] = k; });
+    const cells = Array.from({ length: 9 }, (_, i) => {
+      const d = byNo[i + 1];
+      return d ? N(d, bnN(i + 1)) : `<div class="afn afn-e"><small>${bnN(i + 1)}</small></div>`;
+    }).join('');
+    return `<div class="afg2"><p class="afg-cnt">মোট প্লেসমেন্ট: ${bnN(AF.kids.length)}</p><div class="afg2-grid9">${cells}</div></div>`;
   }
-  const box = sd => { const k = AF.kids.find(x => x.pos === sd); return `<div class="afg-box"><small>${sd}</small><b>${k ? esc(k.nm || k.id) : 'খালি'}</b>${k ? `<small>${esc(k.id)}</small>` : ''}</div>`; };
-  return `<div class="afg"><div class="afg-top"><div>রেফার<b>${esc(m.rf || '—')}</b></div><div>প্লেসমেন্ট<b>${esc(m.up || '—')} · ${esc(m.pos || '—')}</b></div></div>`
-    + `<div class="afg-line"></div><div class="afg-row">${box('L')}${box('M')}${box('R')}</div>`
+  const place = ['L', 'M', 'R'].map(sd => AF.kids.find(x => x.pos === sd) || null);
+  const grp = place.map((p, i) => {
+    const subs = ['L', 'M', 'R'].map(sd => N(p ? (AF.grand || []).find(g => g.up === p.id && g.pos === sd) || null : null));
+    return `<div class="afg2-grp">${N(p, p ? 'প্লেসমেন্ট ' + bnN(i + 1) : '')}<div class="afg2-sub">${subs.join('')}</div></div>`;
+  }).join('');
+  return `<div class="afg2">`
+    + `<div class="afg2-top">${N(AF.upN, 'আপলাইন')}${N(AF.rfN, 'রেফারকারী')}</div>`
+    + `<div class="afg2-vline"></div>`
+    + `<div class="afg2-me">${N({ id: me.cid, nm: m.nm || me.name }, 'নিজের আইডি')}</div>`
+    + `<div class="afg2-vline"></div>`
+    + `<div class="afg2-row">${grp}</div>`
     + `<p class="afg-cnt">L${bnN(AF.cnt.L)} M${bnN(AF.cnt.M)} R${bnN(AF.cnt.R)}</p></div>`;
 }
 async function afLook(tid, v) {
@@ -2944,7 +2979,7 @@ function afIncomeHtml() {
 }
 const AF_FUNDS = ['কোম্পানি', 'রয়্যালটি', 'প্রোগ্রাম এরেঞ্জ', 'অন্যান্য'];
 let AFF = { st: 'idle' };
-function afFundsBtn() { return isO() ? '<h2>চেইন ফান্ড</h2><div class="bar"><button data-a="afFunds">চেইন ফান্ড দেখুন</button></div>' : ''; }
+function afFundsBtn() { return isA() ? '<h2>চেইন ফান্ড</h2><div class="bar"><button data-a="afFunds">চেইন ফান্ড দেখুন</button></div>' : ''; }
 async function afFundsLoad() {
   try {
     const docs = await FB.getDocs('afled', []);
@@ -2956,7 +2991,7 @@ async function afFundsLoad() {
 }
 function afFundsV() {
   const back = '<div class="bar"><button class="g2" data-a="afFundsBack">← ক্রেডিট পেজে ফিরুন</button></div>';
-  if (!isO()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
+  if (!isA()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
   if (AFF.st === 'loading' || AFF.st === 'idle') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AFF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AFF.msg));
   const keys = [...AF_FUNDS, ...Object.keys(AFF.sums).filter(k => !AF_FUNDS.includes(k))];
@@ -2968,7 +3003,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৬</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৮</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -2982,10 +3017,59 @@ function afV() {
     + `<p class="mut">স্লট নিজে থেকে বসবে: প্রথমে L, খালি না থাকলে M, তারপর R। মাস্টার আইডির নিচে নম্বর ১, ২, ৩… ক্রমে বসবে।</p>`
     + `<div class="bar"><button data-a="afPlace">বসান</button></div><p id="afE" class="bad"></p>`;
 }
+async function afEnsureSlots(cid) {
+  const ops = [];
+  for (const sd of ['L', 'M', 'R']) {
+    const sl = await FB.get('tslot/' + cid + '_' + sd);
+    if (!sl.exists) ops.push({ t: 'set', p: 'tslot/' + cid + '_' + sd, d: { by: '', up: cid, pos: sd } });
+  }
+  if (ops.length) await FB.batch(ops);
+}
+async function rsMaster() {
+  if (!isA()) return;
+  try {
+    const have = new Set((await FB.getDocs('tslot', [])).map(x => x.id));
+    const ops = [];
+    for (let n = 1; n <= 9; n++) {
+      const id = AF_MASTER + '_' + n;
+      if (!have.has(id)) ops.push({ t: 'set', p: 'tslot/' + id, d: { by: '', up: AF_MASTER, pos: String(n) } });
+    }
+    if (ops.length) await FB.batch(ops);
+    flash(ops.length ? bnN(ops.length) + 'টি স্লট তৈরি হয়েছে ✓' : 'মাস্টারের ৯টি স্লট আগেই আছে');
+    render();
+  } catch (e) { alert('হয়নি: ' + (e.code || e.message)); }
+}
+async function rsAll() {
+  if (!isA()) return;
+  if (!confirm('সব একাউন্টের নিচে খালি L, M, R স্লট তৈরি হবে। আগে থাকলে বাদ যাবে। চালাবেন?')) return;
+  try {
+    const have = new Set((await FB.getDocs('tslot', [])).map(x => x.id));
+    const all = await FB.getDocs('tree', []);
+    const ops = [];
+    for (const t of all) {
+      if (t.id === AF_MASTER) continue;
+      for (const sd of ['L', 'M', 'R']) {
+        const id = t.id + '_' + sd;
+        if (!have.has(id)) ops.push({ t: 'set', p: 'tslot/' + id, d: { by: '', up: t.id, pos: sd } });
+      }
+    }
+    for (let i = 0; i < ops.length; i += 400) await FB.batch(ops.slice(i, i + 400));
+    flash(ops.length ? bnN(ops.length) + 'টি স্লট তৈরি হয়েছে ✓' : 'সব স্লট আগেই আছে');
+    render();
+  } catch (e) { alert('হয়নি: ' + (e.code || e.message)); }
+}
+function rsV() {
+  const back = '<div class="bar"><button class="g2" data-a="rsBack">← ফিরে যান</button></div>';
+  if (!isA()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
+  return back + `<h2>র‍্যান্ডম ইউজার সেটিংস</h2>
+    <h3>মাস্টারের প্লেসমেন্ট স্লট</h3><p class="mut">মাস্টারের নিচে ১–৯ নম্বর খালি স্লট তৈরি হবে। আগে থাকলে বাদ যাবে।</p>
+    <div class="bar"><button data-a="rsMaster">মাস্টারের ৯টি স্লট তৈরি করুন</button></div>
+    <h3>সব একাউন্টের প্লেসমেন্ট স্লট</h3><p class="mut">প্রতিটি একাউন্টের নিচে L, M, R খালি স্লট তৈরি হবে। আগে থাকলে বাদ যাবে।</p>
+    <div class="bar"><button data-a="rsAll">সব একাউন্টের স্লট তৈরি করুন</button></div>`;
+}
 async function afNextNo() {
-  const kids = await FB.getDocs('tree', [['up', '==', AF_MASTER]]);
-  let n = kids.length + 1;
-  for (let i = 0; i < 100000; i++, n++) { const sl = await FB.get('tslot/' + AF_MASTER + '_' + n); if (!sl.exists) return String(n); }
+  let n = 1;
+  for (let i = 0; i < 100000; i++, n++) { const sl = await FB.get('tslot/' + AF_MASTER + '_' + n); if (!sl.exists || !sl.data.by) return String(n); }
   throw new Error('নম্বর পাওয়া যায়নি');
 }
 /* ডায়াগনস্টিক: বসানো ব্যর্থ হলে শুধু পড়ে দেখায় কোন ডকের অবস্থা ও ধরন কী (কিছু লেখে না) */
@@ -3035,7 +3119,7 @@ async function afPlace() {
   // খালি স্লট: মাস্টারের নিচে ১,২,৩… ; অন্যথায় প্রথম খালি L, তারপর M, তারপর R (আগে দেওয়া আগে পাবে)
   const findSlot = async () => {
     if (isMaster) return afNextNo();
-    for (const s of ['L', 'M', 'R']) { const sl = await FB.get('tslot/' + up + '_' + s); if (!sl.exists) return s; }
+    for (const s of ['L', 'M', 'R']) { const sl = await FB.get('tslot/' + up + '_' + s); if (!sl.exists || !sl.data.by) return s; }
     return '';
   };
   const first = await findSlot();
@@ -3056,7 +3140,7 @@ async function afPlace() {
       } catch (e) {
         // অন্য কেউ এই মুহূর্তে স্লট নিয়ে থাকলে আবার পরের খালি স্লট খোঁজা হবে
         let taken = false;
-        try { taken = (await FB.get('tslot/' + up + '_' + pos)).exists; } catch (z) { }
+        try { const tsl = await FB.get('tslot/' + up + '_' + pos); taken = tsl.exists && !!tsl.data.by; } catch (z) { }
         if (!taken) { setMsg(await afDiagMsg(e, up, pos, { tree: { rf, up, pos, a: (pd.a || []).concat([up + '|' + pos]), nm: afNm() }, slot: { by: me.cid, up, pos } })); return false; }
       }
     }
@@ -3635,7 +3719,7 @@ function render() {
   { const dueB = isA() && !(BK && BK.last && (new Date() - new Date(BK.last + 'T00:00')) / 864e5 < 8); $('#mnb').textContent = (dueB || rqTodo().length || (isA() && AREQ.some(x => x.st == 'p'))) ? '⋮ 🔴' : '⋮'; }
   const want = (view && view.t == 'c') ? view.id : (isC() && tab == 'me' ? me.cid : null); if (want !== loadedFor && canViewDocs()) loadDocs(want);
   { const fr = isC() && tab == 'hm' && !view && $('#m .hfr iframe'); if (fr && fr.getAttribute('src') == HL) { trackLogin(); return; } }
-  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'af' ? afV() : view.t == 'afset' ? afSetV() : view.t == 'affund' ? afFundsV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
+  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'af' ? afV() : view.t == 'afset' ? afSetV() : view.t == 'affund' ? afFundsV() : view.t == 'rsset' ? rsV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
   if (isC()) trackLogin();
   if (tab == 's' && !view) { const sf = document.getElementById('sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); A.doSale(sf); }; gSaleNote(); A.saleTot(); } }
 /* ---------- ক্রেডিট (ORGET মূল শোরুম; মালিক/অফিসার/ম্যানেজার) ---------- */
@@ -5328,10 +5412,14 @@ const A = {
   ecT: id => { view = { t: 'ecT', id }; render(); scrollTo(0, 0); },
   dAddrEdit: () => dAddrDlg(),
   afOpen: () => { AF = { st: 'idle' }; view = { t: 'af' }; render(); scrollTo(0, 0); afLoadScreen(); },
-  afSet: () => { if (!isO()) return; AFS = { st: 'loading' }; view = { t: 'afset' }; render(); scrollTo(0, 0); afSetLoad(); },
+  afSet: () => { if (!isA()) return; AFS = { st: 'loading' }; view = { t: 'afset' }; render(); scrollTo(0, 0); afSetLoad(); },
   afSetBack: () => { view = null; render(); scrollTo(0, 0); },
+  rsOpen: () => { if (!isA()) return; view = { t: 'rsset' }; render(); scrollTo(0, 0); },
+  rsBack: () => { view = null; render(); scrollTo(0, 0); },
+  rsMaster: () => rsMaster(),
+  rsAll: () => rsAll(),
   afTab: id => { AF.tab = id; render(); },
-  afFunds: async () => { if (!isO()) return; AFF = { st: 'loading' }; view = { t: 'affund' }; render(); scrollTo(0, 0); await afFundsLoad(); },
+  afFunds: async () => { if (!isA()) return; AFF = { st: 'loading' }; view = { t: 'affund' }; render(); scrollTo(0, 0); await afFundsLoad(); },
   afFundsBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
   afSetSave: () => afSetSave(),
   afBack: () => { view = null; render(); scrollTo(0, 0); },
@@ -6058,7 +6146,8 @@ const A = {
     d.innerHTML = `<h3>${esc(me.name)} <span class="tag">${RL[me.role]}</span></h3>`
       + (isC() ? it('mRef', 'রিফ্রেশ', 'নতুন কিস্তি ও খবর আনুন') + (CR_ON() ? it('crStmt', 'ক্রেডিট স্টেটমেন্ট') + it('custSet', 'সেটিংস') : '') : it('mRef', 'আপডেট', 'সার্ভার থেকে নতুন ডাটা আনুন'))
       + (isA() ? it('ecS', '🛒 ই-কমার্স সেটিং', 'পণ্য অর্ডার ও অর্ডার গ্রহণের এক্সেস') : ECME ? it('ecS', '🛒 ই-কমার্স অর্ডার', 'অর্ডার গ্রহণ ও ডেলিভারি') : '')
-      + (isO() ? it('afSet', 'অ্যাফিলিয়েট মার্কেটিং সেটিংস', 'চেইনের শতাংশ বসান (শুধু মালিক)') : '')
+      + (isA() ? it('afSet', 'অ্যাফিলিয়েট মার্কেটিং সেটিংস', 'চেইনের শতাংশ বসান (শুধু মালিক)') : '')
+      + (isA() ? it('rsOpen', 'র‍্যান্ডম ইউজার সেটিংস', 'প্লেসমেন্ট স্লট তৈরি (শুধু মালিক)') : '')
       + (isA() ? it('accessPanel', '🔐 এক্সেস', 'ম্যানেজার ও অফিসার কোন কাজ করতে পারবেন') + it('mgSync', '🔁 কাঠামো মেলান', 'কাস্টমারের লগইন-তালিকায় ম্যানেজার ও অফিসার বসান (একবার চাপুন)') + it('areqPanel', 'অফিসারের আবেদন' + (AREQ.filter(x => x.st == 'p').length ? ' 🔴 ' + bnN(AREQ.filter(x => x.st == 'p').length) + 'টি নতুন' : ''), 'ম্যানেজারের পাঠানো নতুন অফিসারের আবেদন') + it('noticePanel', 'নোটিশ', 'কাস্টমারের লেনদেন পাতায় ছবি ও লেখা (৫টি পর্যন্ত)') + it('attQr', 'হাজিরা QR ও সময়', 'অফিসে টাঙানোর QR, অফিস শুরুর সময়') + it('staffPanel', 'স্টাফ ও লগইন', 'অফিসার ও ম্যানেজার যোগ, পাসওয়ার্ড বদল, অ্যাক্সেস বন্ধ') + it('transferPanel', 'কাস্টমার ট্রান্সফার', 'এক অফিসারের সব কাস্টমার আরেক অফিসারকে দিন') + it('bkPanel', 'ব্যাকআপ সিস্টেম', 'ডাটা সংরক্ষণ ও ফেরত বসানো') + it('fillNames', 'বিক্রির রেকর্ডে পণ্যের নাম বসান', 'পণ্য মোছার আগে একবার চালান') : '')
       + (isA() || isO() ? it('reqPanel', 'আবেদন' + (rqTodo().length ? ' 🔴 ' + bnN(rqTodo().length) + 'টি নতুন' : ''), 'বিস্তারিত দেখা ও একাউন্ট ট্রান্সফারের আবেদন') : '') + (isA() ? it('idxBuild', 'গোপন তালিকা তৈরি', 'NID ও মোবাইল মেলানোর তালিকা (পুরনো কাস্টমারদের জন্য একবার চালান)') : '') + (isA() ? it('cidxBuild', 'কাস্টমার সূচক মেলান', 'পুরনো কাস্টমারের NID ও মোবাইল নতুন একাউন্ট যাচাইয়ের জন্য একবার চালান') : '')
       + ((isA() || (me.role == 'officer' && can('map'))) ? it('mapPanel', 'ম্যাপ', 'অফিস, কাস্টমারের পিন ও আপনার অবস্থান') : '') + (me.role == 'officer' ? it('attPanel', 'আমার হাজিরা', 'আজকের হাজিরা ও এই মাসের তালিকা') : '') + (!isA() && !isC() && me.role == 'officer' ? it('myProf', 'প্রোফাইল', 'আমার কালেকশন, হাতে থাকা টাকা ও মাসওয়ারি হিসাব') : '') + (canAct() ? it('loginPanel', 'লগইন তালিকা', 'কোন কাস্টমার কখন ও কতবার ঢুকেছে') : '') + it('mOut', 'বের হন', '') + '<div class="r"><button class="g2" data-a="x">বন্ধ</button></div>'; d.showModal(); },
