@@ -2921,8 +2921,17 @@ async function afLoad() {
     const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '' } : null;
     const rfN = rfD && rfD.exists ? { id: mine.rf, nm: rfD.data.nm || '' } : null;
     /* মাস্টার সবসময় কোড দেখবে (উপরে কেউ নেই); বাকিরা বসার পরে। লোড ব্যর্থ হলে কারণ দেখানো হয় */
-    const codeList = (mine.up || afMe() === AF_MASTER) ? await FB.getDocs('slotcode', [['up', '==', afMe()]]).catch(e => { codeErr = 'কোড লোড হয়নি: ' + errTxt(e); return null; }) : null;
-    const AFcodes = codeList ? Object.fromEntries(codeList.map(c => [c.pos, { code: c.id, by: c.by || '' }])) : null;
+    let AFcodes = null;
+    if (isA()) {
+      /* মালিক: নিজের সব ঘরের কোড তালিকা থেকে */
+      const codeList = await FB.getDocs('slotcode', [['up', '==', afMe()]]).catch(e => { codeErr = 'কোড লোড হয়নি: ' + errTxt(e); return null; });
+      if (codeList) AFcodes = Object.fromEntries(codeList.map(c => [c.pos, { code: c.id, by: c.by || '' }]));
+    } else if (mine.up) {
+      /* বসা customer: কোড নিজের mycodes ডকুমেন্ট থেকে (তালিকার নিয়ম customer-এর জন্য খোলা নয়) */
+      const mc = await FB.get('mycodes/' + me.cid).catch(e => { codeErr = 'কোড লোড হয়নি: ' + errTxt(e); return null; });
+      if (mc && mc.exists && mc.data.L && mc.data.M && mc.data.R) AFcodes = { L: { code: mc.data.L, by: '' }, M: { code: mc.data.M, by: '' }, R: { code: mc.data.R, by: '' } };
+      else if (mc && mc.exists) codeErr = 'পুরোনো একাউন্ট: কোড এখনো মেলেনি। মালিককে "পুরোনো একাউন্টের কোড মেলান" চালাতে বলুন।';
+    }
     /* যাদের আমি রেফার করেছি, কিন্তু এখনো প্লেসমেন্ট বসায়নি */
     const refd = await FB.getDocs('tree', [['rf', '==', afMe()]]).then(ds => ds.filter(d => !d.up && d.id !== afMe())).catch(() => []);
     /* কোড লোড/তৈরি ব্যর্থ হলে প্রতিটি ধাপ আলাদাভাবে পরীক্ষা করে পুরো কারণ দেখানো হয় */
@@ -3015,7 +3024,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২১</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২২</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3131,11 +3140,13 @@ async function afCodesEnsure(cid, kids, owner) {
   if (!owner && kids.length) return false;
   const mc = await FB.get('mycodes/' + cid);
   if (mc.exists) return false;
-  const ops = [{ t: 'set', p: 'mycodes/' + cid, d: { made: true, id: cid } }];
+  const ops = [], d = { made: true, id: cid };
   for (const sd of ['L', 'M', 'R']) {
-    const occ = kids.find(k => k.pos === sd);
-    ops.push({ t: 'set', p: 'slotcode/' + afRandCode(), d: { up: cid, pos: sd, by: occ ? occ.id : '' } });
+    const occ = kids.find(k => k.pos === sd), c = afRandCode();
+    d[sd] = c;
+    ops.push({ t: 'set', p: 'slotcode/' + c, d: { up: cid, pos: sd, by: occ ? occ.id : '' } });
   }
+  ops.unshift({ t: 'set', p: 'mycodes/' + cid, d });
   await FB.batch(ops);
   return true;
 }
@@ -3174,7 +3185,8 @@ async function afProbe() {
   const getOk = !!(g('৪.') && g('৪.').ok), listOk = !!(g('৫.') && g('৫.').ok);
   const ownerOthersFail = !!(g('৭.') && !g('৭.').ok) && !!(g('৮.') && !g('৮.').ok);
   let v;
-  if (!usr || !usr.ok) v = 'মূল কারণ: users ডকুমেন্ট পড়া যাচ্ছে না। লগইন বা users-এর নিয়ম সমস্যা।';
+  if (!isA()) v = 'এই একাউন্ট মালিক নয় (customer)। কোড নিজের mycodes থেকে পড়া হয়। উপরের লাল বার্তাটি দেখুন।';
+  else if (!usr || !usr.ok) v = 'মূল কারণ: users ডকুমেন্ট পড়া যাচ্ছে না। লগইন বা users-এর নিয়ম সমস্যা।';
   else if (!role) v = 'মূল কারণ: এই আইডির role "owner" নয় (' + usr.t + ')। role ঠিক না থাকলে মালিকের কোনো নিয়মই কাজ করবে না।';
   else if (listOk) v = 'মূল কারণ এখন নেই: কোড তালিকা পড়া যাচ্ছে। আবার চেষ্টা করুন।';
   else if (ownerOthersFail) v = 'মূল কারণ: মালিকের অন্য নিয়মও আটকাচ্ছে (ধাপ ৭ ও ৮)। সমস্যা শুধু কোডে নয়। ফায়ারবেসে রুলস ঠিকভাবে পাবলিশ হয়নি বা role-সংক্রান্ত হেল্পার কাজ করছে না।';
@@ -3187,13 +3199,28 @@ async function afCodeMig() {
   if (!isA()) return;
   try {
     const all = await FB.getDocs('tree', []);
-    const kidsOf = {};
-    all.forEach(t => { if (t.up) (kidsOf[t.up] = kidsOf[t.up] || []).push(t); });
-    let n = 0;
-    for (const t of all) { if (await afCodesEnsure(t.id, kidsOf[t.id] || [], true)) n++; }
-    flash(bnN(n) + ' টি একাউন্টের কোড তৈরি হয়েছে ✓');
+    const slots = await FB.getDocs('slotcode', []);
+    const kidsOf = {}; all.forEach(t => { if (t.up) (kidsOf[t.up] = kidsOf[t.up] || []).push(t); });
+    const slotOf = {}; slots.forEach(x => { (slotOf[x.up] = slotOf[x.up] || {})[x.pos] = x; });
+    let made = 0, filled = 0;
+    for (const t of all) {
+      const mc = await FB.get('mycodes/' + t.id);
+      if (!mc.exists) { if (await afCodesEnsure(t.id, kidsOf[t.id] || [], true)) made++; continue; }
+      if (mc.data.L && mc.data.M && mc.data.R) continue;
+      /* পুরোনো ডকুমেন্ট: আগের স্লট-কোড থাকলে সেগুলো, না থাকলে নতুন; তারপর mycodes-এ L/M/R বসানো */
+      const have = slotOf[t.id] || {}, ops = [], codes = {};
+      for (const sd of ['L', 'M', 'R']) {
+        if (have[sd]) { codes[sd] = have[sd].id; continue; }
+        const c = afRandCode(), occ = (kidsOf[t.id] || []).find(k => k.pos === sd);
+        codes[sd] = c;
+        ops.push({ t: 'set', p: 'slotcode/' + c, d: { up: t.id, pos: sd, by: occ ? occ.id : '' } });
+      }
+      ops.push({ t: 'update', p: 'mycodes/' + t.id, d: codes });
+      await FB.batch(ops); filled++;
+    }
+    flash(bnN(made) + ' টি নতুন, ' + bnN(filled) + ' টি আপডেট হয়েছে ✓');
     AF = { st: 'idle' }; render();
-  } catch (e) { alert('কোড মেলানো হয়নি: ' + (e.code || e.message)); }
+  } catch (e) { alert('কোড মেলানো হয়নি: ' + ((e.code ? e.code + ' — ' : '') + (e.message || ''))); }
 }
 async function afPlaceCode() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
