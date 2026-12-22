@@ -2895,34 +2895,36 @@ function afLoadScreen() {
   document.body.appendChild(el);
   setTimeout(() => { el.style.opacity = '0'; el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 450); }, 5000);
 }
-const AF_MASTER = 'rafayet1'; /* মাস্টার আইডি: এর নিচে প্লেসমেন্ট নম্বর ধরে সীমাহীন, L/M/R লাগে না */
+const AF_MASTER = 'rafayet';
+/* মালিকের একাউন্টে সবসময় মাস্টার আইডি ব্যবহার হবে; বাকিরা নিজের cid */
+const afMe = () => (isA() ? AF_MASTER : me.cid); /* মাস্টার আইডি: এর নিচে প্লেসমেন্ট নম্বর ধরে সীমাহীন, L/M/R লাগে না */
 let AF = { st: 'idle' };
 const afNm = () => [...String((me && me.name) || '')].slice(0, 80).join(''); /* রুলে নাম ৮০ অক্ষরের বেশি হলে বসানো আটকায়, তাই কেটে নেওয়া হয় */
 async function afLoad() {
   AF = { st: 'loading' };
   try {
     if (crC.st !== 'ready') await crCustLoad();
-    let t = await FB.get('tree/' + me.cid);
-    if (!t.exists) { await FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm: afNm(), at: FB.stamp() }); t = await FB.get('tree/' + me.cid); }
+    let t = await FB.get('tree/' + afMe());
+    if (!t.exists) { await FB.set('tree/' + afMe(), { id: afMe(), rf: '', up: '', pos: '', a: [], nm: afNm(), at: FB.stamp() }); t = await FB.get('tree/' + afMe()); }
     if (!t.exists || !t.data) throw new Error('ট্রি তথ্য পাওয়া যায়নি, আবার চেষ্টা করুন।');
     const mine = t.data;
-    const kids = await FB.getDocs('tree', [['up', '==', me.cid]]);
-    const legs = me.cid === AF_MASTER ? [[], [], []] : await Promise.all(['L', 'M', 'R'].map(sd => FB.getDocs('tree', [['a', 'array-contains', me.cid + '|' + sd]])));
-    const inc = await FB.getDocs('afin', [['to', '==', me.cid]]);
-    const upD = mine.up && mine.up !== me.cid ? await FB.get('tree/' + mine.up) : null;
+    const kids = await FB.getDocs('tree', [['up', '==', afMe()]]);
+    const legs = afMe() === AF_MASTER ? [[], [], []] : await Promise.all(['L', 'M', 'R'].map(sd => FB.getDocs('tree', [['a', 'array-contains', afMe() + '|' + sd]])));
+    const inc = await FB.getDocs('afin', [['to', '==', afMe()]]);
+    const upD = mine.up && mine.up !== afMe() ? await FB.get('tree/' + mine.up) : null;
     const rfD = mine.rf ? await FB.get('tree/' + mine.rf) : null;
     const kidIds = kids.map(k => k.id);
     let codeErr = '';
     const errTxt = e => e ? ((e.code ? e.code + ' — ' : '') + (e.message || 'বিস্তারিত নেই')) : 'অজানা ত্রুটি';
-    await afCodesEnsure(me.cid, kids, isA()).catch(e => { codeErr = 'কোড তৈরি হয়নি: ' + errTxt(e); });
+    await afCodesEnsure(afMe(), kids, isA()).catch(e => { codeErr = 'কোড তৈরি হয়নি: ' + errTxt(e); });
     const grand = kidIds.length ? await FB.getDocs('tree', [['up', 'in', kidIds]]) : [];
     const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '' } : null;
     const rfN = rfD && rfD.exists ? { id: mine.rf, nm: rfD.data.nm || '' } : null;
     /* মাস্টার সবসময় কোড দেখবে (উপরে কেউ নেই); বাকিরা বসার পরে। লোড ব্যর্থ হলে কারণ দেখানো হয় */
-    const codeList = (mine.up || me.cid === AF_MASTER) ? await FB.getDocs('slotcode', [['up', '==', me.cid]]).catch(e => { codeErr = 'কোড লোড হয়নি: ' + errTxt(e); return null; }) : null;
+    const codeList = (mine.up || afMe() === AF_MASTER) ? await FB.getDocs('slotcode', [['up', '==', afMe()]]).catch(e => { codeErr = 'কোড লোড হয়নি: ' + errTxt(e); return null; }) : null;
     const AFcodes = codeList ? Object.fromEntries(codeList.map(c => [c.pos, { code: c.id, by: c.by || '' }])) : null;
     /* যাদের আমি রেফার করেছি, কিন্তু এখনো প্লেসমেন্ট বসায়নি */
-    const refd = await FB.getDocs('tree', [['rf', '==', me.cid]]).then(ds => ds.filter(d => !d.up && d.id !== me.cid)).catch(() => []);
+    const refd = await FB.getDocs('tree', [['rf', '==', afMe()]]).then(ds => ds.filter(d => !d.up && d.id !== afMe())).catch(() => []);
     /* কোড লোড/তৈরি ব্যর্থ হলে প্রতিটি ধাপ আলাদাভাবে পরীক্ষা করে পুরো কারণ দেখানো হয় */
     const diag = codeErr ? await afProbe() : null;
     AF = { st: 'ready', mine, kids, inc, grand, upN, rfN, refd, codes: AFcodes, codeErr, diag, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
@@ -2930,7 +2932,7 @@ async function afLoad() {
   if (view && view.t === 'af') render();
 }
 function afGraph(m) {
-  const legacy = me.cid === AF_MASTER ? AF.kids.filter(k => /^[1-9]$/.test(String(k.pos))) : [];
+  const legacy = afMe() === AF_MASTER ? AF.kids.filter(k => /^[1-9]$/.test(String(k.pos))) : [];
   const lg = legacy.length ? `<div class="k"><b>পুরোনো নম্বরের প্লেসমেন্ট</b>${legacy.map(k => `<div>${esc(k.nm || '—')} <small>${esc(k.id)}</small> (${bnN(+k.pos)} নম্বর)</div>`).join('')}</div>` : '';
   return lg + afGraphLR(m) + afRefdHtml();
 }
@@ -2951,7 +2953,7 @@ function afGraphLR(m) {
   return `<div class="afg2">`
     + `<div class="afg2-top">${N(AF.upN, 'আপলাইন')}${N(AF.rfN, 'রেফারকারী')}</div>`
     + `<div class="afg2-vline"></div>`
-    + `<div class="afg2-me">${N({ id: me.cid, nm: m.nm || me.name }, 'নিজের আইডি')}</div>`
+    + `<div class="afg2-me">${N({ id: afMe(), nm: m.nm || me.name }, 'নিজের আইডি')}</div>`
     + `<div class="afg2-vline"></div>`
     + `<div class="afg2-row">${grp}</div>`
     + `<p class="afg-cnt">L${bnN(AF.cnt.L)} M${bnN(AF.cnt.M)} R${bnN(AF.cnt.R)}</p></div>`;
@@ -3013,13 +3015,13 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২০</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২১</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
   const m = AF.mine, act = crC.ta !== false;
   const actBox = afCodesHtml() + (isA() ? `<div class="bar"><button data-a="afCodeMig">পুরোনো একাউন্টের কোড মেলান</button></div>` : '') + (act ? '' : `<div class="k"><b>চালু নেই</b>ক্রেডিট ট্রান্সফার ও অ্যাফিলিয়েট চালু করতে ২০ ক্রেডিট লাগবে।</div><div class="bar"><button data-a="afAct">২০ ক্রেডিট দিয়ে চালু করুন</button></div>`);
-  if (me.cid === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m) + afIncomeHtml();
+  if (afMe() === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.rf) return back + `<h2>প্লেসমেন্ট বসান</h2>` + afGraph(m) + `<p class="mut">রেফার: <b>${esc(m.rf)}</b> (রেফার বদলানো যাবে না)। আপলাইনের L/M/R কোড দিয়ে বসান।</p>` + actBox
     + `<label>আপলাইনের কোড<input id="af_code" autocomplete="off" autocapitalize="characters" placeholder="যেমন: AB12CD34"></label>`
@@ -3075,6 +3077,8 @@ function rsV() {
   return back + `<h2>র‍্যান্ডম ইউজার সেটিংস</h2>
     <h3>মাস্টারের প্লেসমেন্ট স্লট</h3><p class="mut">মাস্টারের নিচে L, M, R খালি স্লট তৈরি হবে। আগে থাকলে বাদ যাবে।</p>
     <div class="bar"><button data-a="rsMaster">মাস্টারের L, M, R স্লট তৈরি করুন</button></div>
+    <h3>রেফার, প্লেসমেন্ট</h3><p class="mut">মাস্টার হিসেবে আপনার রেফার, প্লেসমেন্ট কোড ও ইনকাম এখানে।</p>
+    <div class="bar"><button data-a="afOpen">রেফার, প্লেসমেন্ট</button></div>
     <h3>সব একাউন্টের প্লেসমেন্ট স্লট</h3><p class="mut">প্রতিটি একাউন্টের নিচে L, M, R খালি স্লট তৈরি হবে। আগে থাকলে বাদ যাবে।</p>
     <div class="bar"><button data-a="rsAll">সব একাউন্টের স্লট তৈরি করুন</button></div>`;
 }
@@ -3094,12 +3098,12 @@ async function afDiagMsg(e, up, pos, req) {
   };
   const read = async (p, f) => { try { const r = await FB.get(p); return r.exists ? f(r.data) : 'নেই'; } catch (x) { return 'পড়া যায়নি(' + (x.code || x.message) + ')'; } };
   const user = await read('users/' + me.uid, d => 'cid=' + tv(d.cid) + ' role=' + tv(d.role));
-  const mine = await read('tree/' + me.cid, shape);
+  const mine = await read('tree/' + afMe(), shape);
   const par = await read('tree/' + up, shape);
   let slot; try { slot = (await FB.get('tslot/' + up + '_' + pos)).exists ? 'আছে' : 'নেই'; } catch (x) { slot = 'পড়া যায়নি(' + (x.code || x.message) + ')'; }
-  const info = { code, message: e && e.message, meCid: tv(me.cid), user, mine, par, slot };
+  const info = { code, message: e && e.message, meCid: tv(afMe()), user, mine, par, slot };
   console.warn('afPlace diag', info);
-  const rulesData = req ? ' | রুলস পরীক্ষার ডেটা (Rules playground-এ এটা বসান): ' + JSON.stringify({ uid: me.uid, requestAuthUid: me.uid, tree: { path: 'tree/' + me.cid, op: 'update', data: req.tree }, slot: { path: 'tslot/' + up + '_' + pos, op: 'create', data: req.slot } }) : '';
+  const rulesData = req ? ' | রুলস পরীক্ষার ডেটা (Rules playground-এ এটা বসান): ' + JSON.stringify({ uid: me.uid, requestAuthUid: me.uid, tree: { path: 'tree/' + afMe(), op: 'update', data: req.tree }, slot: { path: 'tslot/' + up + '_' + pos, op: 'create', data: req.slot } }) : '';
   return 'বসানো হয়নি। ত্রুটি: ' + code + ' | অ্যাপের cid: ' + info.meCid + ' | ইউজার ডক: ' + user + ' | নিজের tree: ' + mine + ' | প্লেসমেন্ট tree ' + up + ': ' + par + ' | স্লট ' + up + '_' + pos + ': ' + slot + rulesData;
 }
 /* রেফার বসানো (শুধু রেফার, প্লেসমেন্ট ছাড়া): একবার বসলে বদলানো যাবে না */
@@ -3107,13 +3111,13 @@ async function afRef() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
   const rf = crNormId($('#af_rf') ? $('#af_rf').value : '');
   if (!CR_ID_OK(rf)) return msg('রেফারের সঠিক ইউজার আইডি দিন।');
-  if (rf === me.cid) return msg('নিজের আইডি দিয়ে রেফার করা যাবে না।');
+  if (rf === afMe()) return msg('নিজের আইডি দিয়ে রেফার করা যাবে না।');
   const rfDoc = await FB.get('tree/' + rf);
   if (!rfDoc.exists) return msg('এই রেফার আইডি পাওয়া যায়নি।');
   if (rf !== AF_MASTER && !rfDoc.data.up) return msg('এই আইডির প্লেসমেন্ট নেই, তাই রেফার হিসেবে নেওয়া যাবে না।');
   crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')})।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
     try {
-      await FB.update('tree/' + me.cid, { rf, nm: afNm(), at: FB.stamp() });
+      await FB.update('tree/' + afMe(), { rf, nm: afNm(), at: FB.stamp() });
       AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
     } catch (e) { setMsg('বসানো হয়নি: ' + (e.code || e.message)); return false; }
   }, '');
@@ -3157,11 +3161,11 @@ async function afProbe() {
   };
   const errTxtAny = e => e ? ((e.code ? e.code + ' — ' : '') + (e.message || 'বিস্তারিত নেই')) : 'অজানা ত্রুটি';
   await run('১. ইউজার ডকুমেন্ট (users)', async () => { const u = await FB.get('users/' + me.uid); return u.exists ? 'আছে, role = ' + (u.data.role || '(ফাঁকা)') : 'নেই'; });
-  await run('২. নিজের ট্রি (tree)', async () => { const t = await FB.get('tree/' + me.cid); return t.exists ? 'আছে' : 'নেই'; });
-  await run('৩. কোড চিহ্ন পড়া (mycodes)', async () => { const m = await FB.get('mycodes/' + me.cid); return m.exists ? 'আছে' : 'নেই'; });
+  await run('২. নিজের ট্রি (tree)', async () => { const t = await FB.get('tree/' + afMe()); return t.exists ? 'আছে' : 'নেই'; });
+  await run('৩. কোড চিহ্ন পড়া (mycodes)', async () => { const m = await FB.get('mycodes/' + afMe()); return m.exists ? 'আছে' : 'নেই'; });
   await run('৪. একটি কোড পড়া (slotcode get)', async () => { const s = await FB.get('slotcode/PROBEZZZ'); return s.exists ? 'আছে' : 'নেই (পড়ার নিয়ম কাজ করছে)'; });
-  await run('৫. কোড তালিকা (slotcode list, up = আমি)', async () => { const l = await FB.getDocs('slotcode', [['up', '==', me.cid]]); return 'পাওয়া গেছে ' + bnN(l.length) + 'টি'; });
-  await run('৬. রেফার তালিকা (tree list, তুলনার জন্য)', async () => { const l = await FB.getDocs('tree', [['rf', '==', me.cid]]); return 'পাওয়া গেছে ' + bnN(l.length) + 'টি'; });
+  await run('৫. কোড তালিকা (slotcode list, up = আমি)', async () => { const l = await FB.getDocs('slotcode', [['up', '==', afMe()]]); return 'পাওয়া গেছে ' + bnN(l.length) + 'টি'; });
+  await run('৬. রেফার তালিকা (tree list, তুলনার জন্য)', async () => { const l = await FB.getDocs('tree', [['rf', '==', afMe()]]); return 'পাওয়া গেছে ' + bnN(l.length) + 'টি'; });
   await run('৭. অন্য মালিক-নিয়ম (afled get, নকল আইডি)', async () => { const a = await FB.get('afled/PROBEZZZ'); return a.exists ? 'আছে' : 'নেই (পড়ার নিয়ম কাজ করছে)'; });
   await run('৮. ক্রেডিট পুল (creds/ordpool get)', async () => { const c = await FB.get('creds/ordpool'); return c.exists ? 'আছে' : 'নেই (পড়ার নিয়ম কাজ করছে)'; });
   /* সিদ্ধান্ত: ধাপগুলো থেকে মূল কারণ কোনটি সেটি বলে দেয় */
@@ -3195,14 +3199,14 @@ async function afPlaceCode() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
   const code = String($('#af_code') ? $('#af_code').value : '').trim().toUpperCase();
   if (!code) return msg('কোড দিন।');
-  const mine = await FB.get('tree/' + me.cid);
+  const mine = await FB.get('tree/' + afMe());
   if (!mine.exists) return msg('ট্রি পাওয়া যায়নি।');
   if (mine.data.up) return msg('প্লেসমেন্ট আগেই বসানো আছে।');
   if (!mine.data.rf) return msg('আগে রেফার বসান।');
   const sc = await FB.get('slotcode/' + code);
   if (!sc.exists) return msg('এই কোড পাওয়া যায়নি।');
   if (sc.data.by) return msg('এই ঘর আগেই নেওয়া হয়েছে।');
-  if (sc.data.up === me.cid) return msg('নিজের কোড দিয়ে নিজে বসা যাবে না।');
+  if (sc.data.up === afMe()) return msg('নিজের কোড দিয়ে নিজে বসা যাবে না।');
   const up = sc.data.up, pos = sc.data.pos;
   let pd;
   if (up === AF_MASTER) {
@@ -3218,8 +3222,8 @@ async function afPlaceCode() {
   crDlg('নিশ্চিত করুন', `<p>আপলাইন <b>${esc(up)}</b> (${esc(pd.nm || '')}), ঘর <b>${esc(pos)}</b>।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
     try {
       await FB.batch([
-        { t: 'update', p: 'tree/' + me.cid, d: { up, pos, pc: code, a: (pd.a || []).concat([up + '|' + pos]), nm: afNm(), at: FB.stamp() } },
-        { t: 'update', p: 'slotcode/' + code, d: { by: me.cid } }
+        { t: 'update', p: 'tree/' + afMe(), d: { up, pos, pc: code, a: (pd.a || []).concat([up + '|' + pos]), nm: afNm(), at: FB.stamp() } },
+        { t: 'update', p: 'slotcode/' + code, d: { by: afMe() } }
       ]);
       AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
     } catch (e) { setMsg('বসানো হয়নি: ' + (e.code || e.message)); return false; }
