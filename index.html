@@ -2912,20 +2912,30 @@ async function afLoad() {
     const upD = mine.up && mine.up !== me.cid ? await FB.get('tree/' + mine.up) : null;
     const rfD = mine.rf ? await FB.get('tree/' + mine.rf) : null;
     const kidIds = kids.map(k => k.id);
-    await afCodesEnsure(me.cid, kids, isA()).catch(() => { });
+    let codeErr = '';
+    const errTxt = e => (e && (e.code || e.message)) || 'অজানা ত্রুটি';
+    await afCodesEnsure(me.cid, kids, isA()).catch(e => { codeErr = 'কোড তৈরি হয়নি: ' + errTxt(e); });
     const grand = kidIds.length ? await FB.getDocs('tree', [['up', 'in', kidIds]]) : [];
     const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '' } : null;
     const rfN = rfD && rfD.exists ? { id: mine.rf, nm: rfD.data.nm || '' } : null;
-    const codeList = (mine.up || me.cid === AF_MASTER) ? await FB.getDocs('slotcode', [['up', '==', me.cid]]).catch(() => null) : null;
+    /* মাস্টার সবসময় কোড দেখবে (উপরে কেউ নেই); বাকিরা বসার পরে। লোড ব্যর্থ হলে কারণ দেখানো হয় */
+    const codeList = (mine.up || me.cid === AF_MASTER) ? await FB.getDocs('slotcode', [['up', '==', me.cid]]).catch(e => { codeErr = 'কোড লোড হয়নি: ' + errTxt(e); return null; }) : null;
     const AFcodes = codeList ? Object.fromEntries(codeList.map(c => [c.pos, { code: c.id, by: c.by || '' }])) : null;
-    AF = { st: 'ready', mine, kids, inc, grand, upN, rfN, codes: AFcodes, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
+    /* যাদের আমি রেফার করেছি, কিন্তু এখনো প্লেসমেন্ট বসায়নি */
+    const refd = await FB.getDocs('tree', [['rf', '==', me.cid]]).then(ds => ds.filter(d => !d.up && d.id !== me.cid)).catch(() => []);
+    AF = { st: 'ready', mine, kids, inc, grand, upN, rfN, refd, codes: AFcodes, codeErr, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
   } catch (e) { AF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
   if (view && view.t === 'af') render();
 }
 function afGraph(m) {
   const legacy = me.cid === AF_MASTER ? AF.kids.filter(k => /^[1-9]$/.test(String(k.pos))) : [];
   const lg = legacy.length ? `<div class="k"><b>পুরোনো নম্বরের প্লেসমেন্ট</b>${legacy.map(k => `<div>${esc(k.nm || '—')} <small>${esc(k.id)}</small> (${bnN(+k.pos)} নম্বর)</div>`).join('')}</div>` : '';
-  return lg + afGraphLR(m);
+  return lg + afGraphLR(m) + afRefdHtml();
+}
+function afRefdHtml() {
+  const L = AF.refd || [];
+  if (!L.length) return '';
+  return `<div class="k"><b>আমার রেফার করা (এখনো বসেনি)</b>${L.map(d => `<div>${esc(d.nm || '—')} <small>${esc(d.id)}</small></div>`).join('')}<p class="mut">এরা প্লেসমেন্ট বসালে তাদের আপলাইন অনুযায়ী গ্রাফে যাবে।</p></div>`;
 }
 function afGraphLR(m) {
   const N = (d, label) => d
@@ -3001,7 +3011,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১৭</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১৮</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3009,7 +3019,7 @@ function afV() {
   const actBox = afCodesHtml() + (isA() ? `<div class="bar"><button data-a="afCodeMig">পুরোনো একাউন্টের কোড মেলান</button></div>` : '') + (act ? '' : `<div class="k"><b>চালু নেই</b>ক্রেডিট ট্রান্সফার ও অ্যাফিলিয়েট চালু করতে ২০ ক্রেডিট লাগবে।</div><div class="bar"><button data-a="afAct">২০ ক্রেডিট দিয়ে চালু করুন</button></div>`);
   if (me.cid === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m) + afIncomeHtml();
-  if (m.rf) return back + `<h2>প্লেসমেন্ট বসান</h2><p class="mut">রেফার: <b>${esc(m.rf)}</b> (রেফার বদলানো যাবে না)। আপলাইনের L/M/R কোড দিয়ে বসান।</p>` + actBox
+  if (m.rf) return back + `<h2>প্লেসমেন্ট বসান</h2>` + afGraph(m) + `<p class="mut">রেফার: <b>${esc(m.rf)}</b> (রেফার বদলানো যাবে না)। আপলাইনের L/M/R কোড দিয়ে বসান।</p>` + actBox
     + `<label>আপলাইনের কোড<input id="af_code" autocomplete="off" autocapitalize="characters" placeholder="যেমন: AB12CD34"></label>`
     + `<div class="bar"><button data-a="afPlace">কোড দিয়ে বসান</button></div><p id="afE" class="bad"></p>`;
   return back + `<h2>রেফার বসান</h2><p class="mut">একবার বসালে আর বদলানো যাবে না। রেফারের নিজের প্লেসমেন্ট থাকতে হবে। প্লেসমেন্ট পরে আলাদাভাবে বসানো যাবে।</p>` + actBox
@@ -3124,7 +3134,10 @@ async function afCodesEnsure(cid, kids, owner) {
   return true;
 }
 function afCodesHtml() {
-  if (!AF.codes) return `<div class="k"><b>🔒 কোড</b><p class="mut">আপলাইন সেভ করার পর L, M, R কোড দেখা যাবে।</p></div>`;
+  if (!AF.codes) {
+    if (AF.codeErr) return `<div class="k"><b>কোড লোড হয়নি</b><p class="bad">${esc(AF.codeErr)}</p><div class="bar"><button data-a="afRetry">আবার চেষ্টা করুন</button></div></div>`;
+    return `<div class="k"><b>🔒 কোড</b><p class="mut">আপলাইন সেভ করার পর L, M, R কোড দেখা যাবে।</p></div>`;
+  }
   const row = sd => { const c = AF.codes[sd]; if (!c) return `<div>${sd}: —</div>`; return c.by ? `<div>${sd}: <span class="mut">ভরা</span></div>` : `<div>${sd}: <b>${esc(c.code)}</b></div>`; };
   return `<div class="k"><b>আমার L / M / R কোড</b>${row('L')}${row('M')}${row('R')}<p class="mut">এই কোড শুধু এই ঘরের জন্য। যাকে বসাবেন তাকেই দিন।</p></div>`;
 }
@@ -5570,6 +5583,7 @@ const A = {
   afAct: () => crActOpen(),
   afPlace: () => afPlaceCode(),
   afCodeMig: () => afCodeMig(),
+  afRetry: () => { AF = { st: 'idle' }; render(); },
   afRef: () => afRef(),
   ecBuy: id => ecBuyAsk(id),
   ecTog: id => ecTog(id),
