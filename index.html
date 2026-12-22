@@ -3003,7 +3003,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১১</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১৩</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3011,11 +3011,13 @@ function afV() {
   const actBox = act ? '' : `<div class="k"><b>চালু নেই</b>ক্রেডিট ট্রান্সফার ও অ্যাফিলিয়েট চালু করতে ২০ ক্রেডিট লাগবে।</div><div class="bar"><button data-a="afAct">২০ ক্রেডিট দিয়ে চালু করুন</button></div>`;
   if (me.cid === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m) + afIncomeHtml();
-  return back + `<h2>রেফার ও প্লেসমেন্ট বসান</h2><p class="mut">একবার বসালে আর বদলানো যাবে না। অ্যাফিলিয়েট মার্কেটিং করতে আগে এটা বসাতে হবে।</p>` + actBox
-    + `<label>রেফারের ইউজার আইডি<input id="af_rf" autocomplete="off" onchange="afLook('af_rfn', this.value)"></label><p id="af_rfn" class="mut"></p>`
+  if (m.rf) return back + `<h2>প্লেসমেন্ট বসান</h2><p class="mut">রেফার: <b>${esc(m.rf)}</b> (রেফার বদলানো যাবে না)। প্লেসমেন্ট না বসানো পর্যন্তও কেনাকাটা করা যাবে।</p>` + actBox
     + `<label>প্লেসমেন্টের আইডি (খালি রাখলে রেফারের নিচে বসবে)<input id="af_up" autocomplete="off" placeholder="রেফারের ডাউনলাইনের কোনো আইডি" onchange="afLook('af_upn', this.value)"></label><p id="af_upn" class="mut"></p>`
     + `<p class="mut">স্লট নিজে থেকে বসবে: প্রথমে L, খালি না থাকলে M, তারপর R। মাস্টার আইডির নিচে নম্বর ১, ২, ৩… ক্রমে বসবে।</p>`
-    + `<div class="bar"><button data-a="afPlace">বসান</button></div><p id="afE" class="bad"></p>`;
+    + `<div class="bar"><button data-a="afPlace">প্লেসমেন্ট বসান</button></div><p id="afE" class="bad"></p>`;
+  return back + `<h2>রেফার বসান</h2><p class="mut">একবার বসালে আর বদলানো যাবে না। রেফারের নিজের প্লেসমেন্ট থাকতে হবে। প্লেসমেন্ট পরে আলাদাভাবে বসানো যাবে।</p>` + actBox
+    + `<label>রেফারের ইউজার আইডি<input id="af_rf" autocomplete="off" onchange="afLook('af_rfn', this.value)"></label><p id="af_rfn" class="mut"></p>`
+    + `<div class="bar"><button data-a="afRef">রেফার বসান</button></div><p id="afE" class="bad"></p>`;
 }
 async function afEnsureSlots(cid) {
   const ops = [];
@@ -3091,11 +3093,29 @@ async function afDiagMsg(e, up, pos, req) {
   const rulesData = req ? ' | রুলস পরীক্ষার ডেটা (Rules playground-এ এটা বসান): ' + JSON.stringify({ uid: me.uid, requestAuthUid: me.uid, tree: { path: 'tree/' + me.cid, op: 'update', data: req.tree }, slot: { path: 'tslot/' + up + '_' + pos, op: 'create', data: req.slot } }) : '';
   return 'বসানো হয়নি। ত্রুটি: ' + code + ' | অ্যাপের cid: ' + info.meCid + ' | ইউজার ডক: ' + user + ' | নিজের tree: ' + mine + ' | প্লেসমেন্ট tree ' + up + ': ' + par + ' | স্লট ' + up + '_' + pos + ': ' + slot + rulesData;
 }
-async function afPlace() {
+/* রেফার বসানো (শুধু রেফার, প্লেসমেন্ট ছাড়া): একবার বসলে বদলানো যাবে না */
+async function afRef() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
-  const rf = crNormId($('#af_rf') ? $('#af_rf').value : ''), up0 = crNormId($('#af_up') ? $('#af_up').value : '');
+  const rf = crNormId($('#af_rf') ? $('#af_rf').value : '');
   if (!CR_ID_OK(rf)) return msg('রেফারের সঠিক ইউজার আইডি দিন।');
   if (rf === me.cid) return msg('নিজের আইডি দিয়ে রেফার করা যাবে না।');
+  const rfDoc = await FB.get('tree/' + rf);
+  if (!rfDoc.exists) return msg('এই রেফার আইডি পাওয়া যায়নি।');
+  if (rf !== AF_MASTER && !rfDoc.data.up) return msg('এই আইডির প্লেসমেন্ট নেই, তাই রেফার হিসেবে নেওয়া যাবে না।');
+  crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')})।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
+    try {
+      await FB.update('tree/' + me.cid, { rf, nm: afNm(), at: FB.stamp() });
+      AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
+    } catch (e) { setMsg('বসানো হয়নি: ' + (e.code || e.message)); return false; }
+  }, '');
+}
+async function afPlace() {
+  const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
+  const up0 = crNormId($('#af_up') ? $('#af_up').value : '');
+  const mine = await FB.get('tree/' + me.cid);
+  const rf = mine.exists && mine.data.rf ? String(mine.data.rf) : '';
+  if (!rf) return msg('আগে রেফার বসান।');
+  if (mine.data.up) return msg('প্লেসমেন্ট আগেই বসানো আছে।');
   const rfDoc = await FB.get('tree/' + rf);
   if (!rfDoc.exists) return msg('এই রেফার আইডি পাওয়া যায়নি।');
   const up = up0 || rf;
@@ -3111,6 +3131,7 @@ async function afPlace() {
   } else if (up !== rf) {
     const p = await FB.get('tree/' + up);
     if (!p.exists) return msg('প্লেসমেন্ট আইডি পাওয়া যায়নি।');
+    if (!p.data.up) return msg('এই আইডির নিজের প্লেসমেন্ট নেই, সেখানে বসানো যাবে না।');
     if (!(p.data.a || []).some(x => String(x).startsWith(rf + '|'))) return msg('এই আইডি রেফারের ডাউনলাইনে নেই।');
     pd = p.data;
   }
@@ -4343,11 +4364,13 @@ async function ecAdv(arg) {
     if (!pr.exists) { alert('পণ্যটি পাওয়া যায়নি। অর্ডার নিশ্চিত করা যাচ্ছে না।'); return; }
     let ch;
     try { ch = await afChainOps(od, oid, bn); } catch (e) { alert('হয়নি: ' + (e.message || e)); return; }
-    await FB.batch([
-      { t: 'update', p: 'products/' + od.pid, d: { qty: FB.incr(-1) } },
-      { t: 'update', p: 'orders/' + oid, d: { st: 'confirmed', trk, bn } },
-      ...ch.ops
-    ]);
+    try {
+      await ordBatchTrace([
+        { t: 'update', p: 'products/' + od.pid, d: { qty: FB.incr(-1) } },
+        { t: 'update', p: 'orders/' + oid, d: { st: 'confirmed', trk, bn } },
+        ...ch.ops
+      ]);
+    } catch (e) { alert('হয়নি: ' + e.message); return; }
     if (ch.note) flash(ch.note);
     FB.update('products/' + od.pid, { ls: now }).catch(() => { });
     return;
@@ -4661,6 +4684,16 @@ async function afChainOps(od, oid, bn) {
   }
   return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...ins, ...ledger], note: '' };
 }
+async function ordBatchTrace(ops) {
+  try { await FB.batch(ops); } catch (e) {
+    const code = e.code || e.message || 'অজানা';
+    const steps = ops.map(o => o.t + ' ' + o.p).join(' | ');
+    let role = '';
+    try { const u = await FB.get('users/' + me.uid); role = u.exists ? (u.data.role || 'রোল নেই') : 'ইউজার ডক নেই'; } catch (x) { role = 'পড়া যায়নি'; }
+    console.warn('ordBatch fail', { code, uid: me.uid, role, steps });
+    throw new Error(code + ' | ভূমিকা: ' + role + ' | ধাপ: ' + steps);
+  }
+}
 async function ordConfirm(k) {
   if (!ecAccess()) return;
   const it = ordItems(k);
@@ -4677,14 +4710,14 @@ async function ordConfirm(k) {
     try {
       const ch = await afChainOps(o, o.id, bn);
       if (ch.note) notes.push(ch.note);
-      await FB.batch([
+      await ordBatchTrace([
         { t: 'update', p: 'products/' + o.pid, d: { qty: FB.incr(-1) } },
         { t: 'update', p: 'orders/' + o.id, d: { st: 'confirmed', trk: (o.trk || []).concat({ s: 'confirmed', at: now, bn }), bn } },
         ...ch.ops
       ]);
       done++;
       FB.update('products/' + o.pid, { ls: now }).catch(() => { });
-    } catch (e) { alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.code || e.message)); return; }
+    } catch (e) { alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code)); return; }
   }
   alert('কনফার্ম হয়েছে' + (notes.length ? '\n' + notes.join('\n') : ''));
   ordAfter('confirmed');
@@ -5480,6 +5513,7 @@ const A = {
   afBack: () => { view = null; render(); scrollTo(0, 0); },
   afAct: () => crActOpen(),
   afPlace: () => afPlace(),
+  afRef: () => afRef(),
   ecBuy: id => ecBuyAsk(id),
   ecTog: id => ecTog(id),
   ecAdv: arg => ecAdv(arg),
