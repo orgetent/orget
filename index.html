@@ -2912,11 +2912,12 @@ async function afLoad() {
     const inc = await FB.getDocs('afin', [['to', '==', me.cid]]);
     const upD = mine.up && mine.up !== me.cid ? await FB.get('tree/' + mine.up) : null;
     const rfD = mine.rf ? await FB.get('tree/' + mine.rf) : null;
+    const pk = await FB.get('afpa/c_' + me.cid);
     const kidIds = kids.map(k => k.id);
     const grand = kidIds.length ? await FB.getDocs('tree', [['up', 'in', kidIds]]) : [];
     const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '' } : null;
     const rfN = rfD && rfD.exists ? { id: mine.rf, nm: rfD.data.nm || '' } : null;
-    AF = { st: 'ready', mine, kids, inc, grand, upN, rfN, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
+    AF = { st: 'ready', pocket: pk.exists ? (+pk.data.pa || 0) : 0, mine, kids, inc, grand, upN, rfN, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
   } catch (e) { AF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
   if (view && view.t === 'af') render();
 }
@@ -3001,14 +3002,18 @@ function afFundsV() {
     + `<div class="it"><div><b>মোট</b></div><div><b>${fmtP(total)}</b></div></div>`
     + `<p class="mut">রয়্যালটি ব্যালেন্স ও প্রমোশন পরের ধাপে।</p>`;
 }
+function pocketLine() {
+  const p = AF.pocket || 0;
+  return `<div class="k"><b>জমা পয়সা: ${String(p).padStart(2, '0').replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d])} পয়সা</b> (১০০ পয়সা হলে ১ টাকা মূল ক্রেডিটে যাবে)</div>`;
+}
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১৩</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১৪</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
   const m = AF.mine, act = crC.ta !== false;
-  const actBox = act ? '' : `<div class="k"><b>চালু নেই</b>ক্রেডিট ট্রান্সফার ও অ্যাফিলিয়েট চালু করতে ২০ ক্রেডিট লাগবে।</div><div class="bar"><button data-a="afAct">২০ ক্রেডিট দিয়ে চালু করুন</button></div>`;
+  const actBox = pocketLine() + (act ? '' : `<div class="k"><b>চালু নেই</b>ক্রেডিট ট্রান্সফার ও অ্যাফিলিয়েট চালু করতে ২০ ক্রেডিট লাগবে।</div><div class="bar"><button data-a="afAct">২০ ক্রেডিট দিয়ে চালু করুন</button></div>`);
   if (me.cid === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.rf) return back + `<h2>প্লেসমেন্ট বসান</h2><p class="mut">রেফার: <b>${esc(m.rf)}</b> (রেফার বদলানো যাবে না)। প্লেসমেন্ট না বসানো পর্যন্তও কেনাকাটা করা যাবে।</p>` + actBox
@@ -3935,7 +3940,7 @@ function crCustBox() {
   const shown = crC.reveal && Date.now() < crC.reveal;
   const el = shown ? Math.max(0, 10000 - (crC.reveal - Date.now())) : 0;
   return '<div class="cr-wrap"><div class="cr-row">'
-    + '<div class="cr-card' + (shown ? ' open' : '') + '" data-a="crcReveal" role="button" tabindex="0" aria-label="ক্রেডিট"><span class="cr-lbl">ক্রেডিট</span><span class="cr-amt">' + (shown ? tkp(crC.bal, crC.pa) : '') + '</span></div>'
+    + '<div class="cr-card' + (shown ? ' open' : '') + '" data-a="crcReveal" role="button" tabindex="0" aria-label="ক্রেডিট"><span class="cr-lbl">ক্রেডিট</span><span class="cr-amt">' + (shown ? tk(crC.bal) : '') + '</span></div>'
     + '<button class="cr-tr" data-a="crcTrf">ক্রেডিট ট্রান্সফার</button></div>'
     + (shown ? '<div class="cr-bar run" style="animation-delay:-' + el + 'ms"></div>' : '<div class="cr-bar"></div>')
     + '</div>';
@@ -4661,26 +4666,29 @@ async function afChainOps(od, oid, bn) {
     sums[it.to] = (sums[it.to] || 0) + (+it.amt || 0);
   });
   // মূল ক্রেডিটে জমা (পয়সায় পুরোটা): ব্যালেন্স = b (টাকা) + pa (পয়সা ০–৯৯); প্রাপক প্রতি একবার লেখা হবে
-  const ledger = [], pool = { pa: 0 };
+  // পয়সার জমা (afpa): কমিশনের পয়সা আগে অ্যাফিলিয়েট জমায় যায়; ১০০ পয়সা পূর্ণ হলে ১ টাকা মূল ক্রেডিটে যায়। বন্ধ অ্যাকাউন্টের ভাগ আগেই মাস্টারে গেছে
+  const ledger = [], pocketOf = async key => { const d = await FB.get('afpa/' + key); return d.exists ? (+d.data.pa || 0) : 0; };
+  let total = 0;
   for (const to of Object.keys(sums)) {
     const P = Math.round(sums[to]); if (P <= 0) continue;
-    const c = await credOf(to);
-    const val = (+c.data.b || 0) * 100 + (+c.data.pa || 0) + P;
-    const nb = Math.floor(val / 100), np = val - nb * 100;
+    total += P;
+    const c = await credOf(to), oldB = +c.data.b || 0, oldP = await pocketOf('c_' + to);
+    const val = oldB * 100 + oldP + P, nb = Math.floor(val / 100), np = val - nb * 100;
     const id = 'A' + oid + '_' + to;
-    pool.pa += P;
     ledger.push({ t: 'set', p: 'ctx/' + id, d: { id, k: 'afc', f: 'ordpool', t: 'c_' + to, fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট কমিশন', tn: '', a: P, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
-    ledger.push({ t: 'update', p: 'creds/c_' + to, d: { b: nb, pa: np, lt: id } });
+    if (nb !== oldB) ledger.push({ t: 'update', p: 'creds/c_' + to, d: { b: nb, lt: id } });
+    ledger.push({ t: 'set', p: 'afpa/c_' + to, d: { pa: np, lt: id } });
   }
-  if (pool.pa > 0) {
+  if (total > 0) {
     const pc = await FB.get('creds/ordpool');
     if (!pc.exists) throw new Error('অর্ডার কেডিট পুল পাওয়া যায়নি। অর্ডার কনফার্ম হয়নি।');
-    const val = (+pc.data.b || 0) * 100 + (+pc.data.pa || 0) - pool.pa;
+    const oldB = +pc.data.b || 0, oldP = await pocketOf('ordpool');
+    const val = oldB * 100 + oldP - total;
     if (val < 0) throw new Error('অর্ডার কেডিট পুলে যথেষ্ট টাকা নেই। অর্ডার কনফার্ম হয়নি।');
-    const nb = Math.floor(val / 100), np = val - nb * 100;
-    const pid = 'A' + oid + '_pool';
-    ledger.push({ t: 'set', p: 'ctx/' + pid, d: { id: pid, k: 'afo', f: 'ordpool', t: 'afpay', fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট বণ্টন', tn: '', a: pool.pa, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
-    ledger.push({ t: 'update', p: 'creds/ordpool', d: { b: nb, pa: np, lt: pid } });
+    const nb = Math.floor(val / 100), np = val - nb * 100, pid = 'A' + oid + '_pool';
+    ledger.push({ t: 'set', p: 'ctx/' + pid, d: { id: pid, k: 'afo', f: 'ordpool', t: 'afpay', fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট বণ্টন', tn: '', a: total, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
+    if (nb !== oldB) ledger.push({ t: 'update', p: 'creds/ordpool', d: { b: nb, lt: pid } });
+    ledger.push({ t: 'set', p: 'afpa/ordpool', d: { pa: np, lt: pid } });
   }
   return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...ins, ...ledger], note: '' };
 }
