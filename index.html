@@ -419,7 +419,7 @@ function rndDetV(id) {
 
 const mySid = () => isA() ? 'owner' : (me.sid || '');
 const $ = s => document.querySelector(s), uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
-const tk = n => '৳' + Math.round(n).toLocaleString('bn-BD'), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const tk = n => '৳' + Math.round(n).toLocaleString('bn-BD'), tkp = (b, p) => '৳' + (+b || 0).toLocaleString('bn-BD') + (+p ? '.' + String(+p).padStart(2, '0').replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]) : ''), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = () => iso(new Date());
 const dt = d => new Date(d + 'T00:00').toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric' });
 const cn = id => (D.c.find(x => x.id == id) || {}).name || '—', pn = id => (D.p.find(x => x.id == id) || {}).name || '—';
@@ -3003,7 +3003,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৮</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১১</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3891,7 +3891,7 @@ async function crCustLoad() {
     const r = await FB.get('creds/' + acc);
     const d = r.exists ? r.data : {};
     const rec = r.exists ? await crRecsOf(acc, false) : [];
-    crC = { st: 'ready', has: !!r.exists, bal: d.b || 0, lid: d.lid || '', pl: !!d.pl, ps: !!d.ps, ta: d.ta !== false, rec, reveal: 0 };
+    crC = { st: 'ready', has: !!r.exists, bal: d.b || 0, pa: d.pa || 0, lid: d.lid || '', pl: !!d.pl, ps: !!d.ps, ta: d.ta !== false, rec, reveal: 0 };
   } catch (e) { crC = { st: 'ready', has: false, rec: [] }; }
   render();
 }
@@ -3914,7 +3914,7 @@ function crCustBox() {
   const shown = crC.reveal && Date.now() < crC.reveal;
   const el = shown ? Math.max(0, 10000 - (crC.reveal - Date.now())) : 0;
   return '<div class="cr-wrap"><div class="cr-row">'
-    + '<div class="cr-card' + (shown ? ' open' : '') + '" data-a="crcReveal" role="button" tabindex="0" aria-label="ক্রেডিট"><span class="cr-lbl">ক্রেডিট</span><span class="cr-amt">' + (shown ? tk(crC.bal) : '') + '</span></div>'
+    + '<div class="cr-card' + (shown ? ' open' : '') + '" data-a="crcReveal" role="button" tabindex="0" aria-label="ক্রেডিট"><span class="cr-lbl">ক্রেডিট</span><span class="cr-amt">' + (shown ? tkp(crC.bal, crC.pa) : '') + '</span></div>'
     + '<button class="cr-tr" data-a="crcTrf">ক্রেডিট ট্রান্সফার</button></div>'
     + (shown ? '<div class="cr-bar run" style="animation-delay:-' + el + 'ms"></div>' : '<div class="cr-bar"></div>')
     + '</div>';
@@ -4421,14 +4421,35 @@ function ordGroupKeys() {
   (ECO || []).slice().sort((a, b) => (a.st == 'pending' ? 0 : 1) - (b.st == 'pending' ? 0 : 1) || crMs(b.at) - crMs(a.at)).forEach(o => { const k = o.grp || o.id; if (!seen[k]) { seen[k] = 1; out.push(k); } });
   return out;
 }
+/* অর্ডার তালিকা: ধাপ অনুযায়ী ট্যাব, প্রতি ট্যাবে ৩০টি + "আরও দেখুন" (অর্ডার ও ই-কমার্স পাতা একই) */
+let ORD_T = 'pending', ORD_N = {}, ORD_FROM = 'ord';
+const ORD_TABS = [['pending', 'অপেক্ষমাণ'], ['confirmed', 'নিশ্চিত'], ['packed', 'প্যাক হয়েছে'], ['way', 'পথে'], ['delivered', 'পৌঁছেছে'], ['cancelled', 'বাতিল']];
+const ORD_NX = { confirmed: ['packed', 'প্যাক হয়েছে'], packed: ['way', 'পথে পাঠানো হয়েছে'], way: ['delivered', 'পৌঁছেছে'] };
+const ORD_PAGE = 30;
+function ordStatusOf(k) { const it = ordItems(k); return it.every(o => o.st == 'pending') ? 'pending' : it[0].st; }
+/* বিস্তারিত পাতা থেকে ধাপ পার হলে অর্ডার পরের ধাপের ট্যাবে চলে যায় */
+function ordAfter(next) { if (view && view.t == 'ordd') { ORD_T = next; view = { t: ORD_FROM }; render(); scrollTo(0, 0); } }
+function ordCardV(k) {
+  const it = ordItems(k), st = ordStatusOf(k), tot = it.reduce((a, o) => a + (+o.pp || 0) + (+o.dl || 0), 0);
+  const lab = it.length > 1 ? k + ' · ' + it.length + ' পণ্য' : (it[0].no || it[0].id) + ' · ' + it[0].pn;
+  const same = it.every(o => o.st == st);
+  let btns = '';
+  if (st == 'pending') btns = `<button data-a="ordConfirm" data-id="${esc(k)}">অর্ডার গ্রহণ (নিশ্চিত)</button><button class="g2" data-a="ordCancel" data-id="${esc(k)}">বাতিল ও কেডিট ফেরত</button>`;
+  else if (ORD_NX[st] && same) btns = `<button data-a="ordStep" data-id="${esc(k + ':' + ORD_NX[st][0])}">${ORD_NX[st][1]}</button>`;
+  btns += `<button class="g2" data-a="ordDet" data-id="${esc(k)}">বিস্তারিত</button>`;
+  return ecRowBox(`<div><b>${esc(lab)}</b> · ${tk(tot)} <span class="tag">${esc(ecLbl[st] || st)}</span></div><small class="mut">${esc(it[0].cn || '')} · ${esc(it[0].cph || '')}</small><br><small class="mut">${esc(ecTm(crMs(it[0].at)))}</small><div class="bar" style="margin-top:6px">${btns}</div>`);
+}
+function ordTabsV() {
+  const grp = {};
+  ordGroupKeys().forEach(k => { const s = ordStatusOf(k); (grp[s] = grp[s] || []).push(k); });
+  const bar = `<div class="ctabs">${ORD_TABS.map(([k, l]) => `<button class="${ORD_T == k ? '' : 'g2'}" data-a="ordTab" data-id="${k}">${l} (${bnN((grp[k] || []).length)})</button>`).join('')}</div>`;
+  const list = grp[ORD_T] || [], n = ORD_N[ORD_T] || ORD_PAGE;
+  const more = list.length > n ? `<div class="bar" style="margin-top:8px"><button class="g2" data-a="ordMore" data-id="${ORD_T}">আরও দেখুন (${bnN(list.length - n)}টি বাকি)</button></div>` : '';
+  return bar + (list.length ? list.slice(0, n).map(ordCardV).join('') + more : empty('এই ধাপে কোনো অর্ডার নেই।'));
+}
 function ordV() {
   const back = '<div class="bar"><button class="g2" data-a="ecBack">← ফিরে যান</button></div>';
-  const rows = ordGroupKeys().map(k => {
-    const it = ordItems(k), tot = it.reduce((a, o) => a + (+o.pp || 0) + (+o.dl || 0), 0), st = it.every(o => o.st == 'pending') ? 'pending' : it[0].st;
-    const lab = it.length > 1 ? k + ' · ' + it.length + ' পণ্য' : (it[0].no || it[0].id) + ' · ' + it[0].pn;
-    return ecRowBox(`<div><b>${esc(lab)}</b> · ${tk(tot)} <span class="tag">${esc(ecLbl[st] || st)}</span></div><small class="mut">${esc(it[0].cn || '')} · ${esc(it[0].cph || '')}</small><br><small class="mut">${esc(ecTm(crMs(it[0].at)))}</small><div class="bar" style="margin-top:6px"><button data-a="ordDet" data-id="${esc(k)}">বিস্তারিত</button></div>`);
-  }).join('');
-  return back + '<h2>অর্ডার</h2>' + (rows || empty('এখনো কোনো অর্ডার নেই।'));
+  return back + '<h2>অর্ডার</h2>' + ordTabsV();
 }
 function ordDV() {
   const k = view && view.k, it = ordItems(k);
@@ -4598,10 +4619,47 @@ async function afChainOps(od, oid, bn) {
     buyer: od.cid, referrer: tr.exists && tr.data.rf ? tr.data.rf : null, genUp, master: AF_MASTER,
   });
   if (!res.items.length) return { ops: [], note: '' };
-  const tos = [...new Set(res.items.map(i => i.to).filter(t => t && t !== 'COMPANY'))];
-  const ins = [];
-  res.items.forEach((it, idx) => { if (it.to !== 'COMPANY') ins.push({ t: 'set', p: 'afin/' + oid + '_' + idx, d: { id: oid + '_' + idx, oid, idx, to: it.to, kind: it.kind, amt: it.amt, buyer: od.cid, at: FB.stamp() } }); });
-  return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items: res.items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...ins], note: '' };
+  // প্রাপকের হিসাব: ক্যাশব্যাক সবসময় ক্রেতার; রেফার/জেনারেশন শুধু চালু ক্রেডিটে; বন্ধ থাকলে মাস্টারের ব্যালেন্সে (অ্যাফিলিয়েট রেকর্ডে কিছু থাকবে না)
+  const cache = {}, credOf = async id => { if (!(id in cache)) cache[id] = await FB.get('creds/c_' + id); return cache[id]; };
+  const items = [];
+  for (const it of res.items) {
+    if (it.to === 'COMPANY') { items.push(it); continue; }
+    let to = it.to;
+    if (it.kind !== 'cashback' && to !== AF_MASTER) { const c = await credOf(to); if (!c.exists || c.data.ta === false) to = AF_MASTER; }
+    const c2 = await credOf(to);
+    if (!c2.exists) throw new Error((to === AF_MASTER ? 'মাস্টার আইডির' : 'একাউন্টের') + ' ক্রেডিট হিসাব পাওয়া যায়নি। অর্ডার কনফার্ম হয়নি।');
+    items.push({ ...it, to });
+  }
+  const tos = [...new Set(items.map(i => i.to).filter(t => t && t !== 'COMPANY'))];
+  const ins = [], sums = {};
+  items.forEach((it, idx) => {
+    if (it.to === 'COMPANY') return;
+    ins.push({ t: 'set', p: 'afin/' + oid + '_' + idx, d: { id: oid + '_' + idx, oid, idx, to: it.to, kind: it.kind, amt: it.amt, buyer: od.cid, at: FB.stamp() } });
+    sums[it.to] = (sums[it.to] || 0) + (+it.amt || 0);
+  });
+  // মূল ক্রেডিটে জমা (পয়সায় পুরোটা): ব্যালেন্স = b (টাকা) + pa (পয়সা ০–৯৯); প্রাপক প্রতি একবার লেখা হবে
+  const ledger = [], pool = { pa: 0 };
+  for (const to of Object.keys(sums)) {
+    const P = Math.round(sums[to]); if (P <= 0) continue;
+    const c = await credOf(to);
+    const val = (+c.data.b || 0) * 100 + (+c.data.pa || 0) + P;
+    const nb = Math.floor(val / 100), np = val - nb * 100;
+    const id = 'A' + oid + '_' + to;
+    pool.pa += P;
+    ledger.push({ t: 'set', p: 'ctx/' + id, d: { id, k: 'afc', f: 'ordpool', t: 'c_' + to, fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট কমিশন', tn: '', a: P, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
+    ledger.push({ t: 'update', p: 'creds/c_' + to, d: { b: nb, pa: np, lt: id } });
+  }
+  if (pool.pa > 0) {
+    const pc = await FB.get('creds/ordpool');
+    if (!pc.exists) throw new Error('অর্ডার কেডিট পুল পাওয়া যায়নি। অর্ডার কনফার্ম হয়নি।');
+    const val = (+pc.data.b || 0) * 100 + (+pc.data.pa || 0) - pool.pa;
+    if (val < 0) throw new Error('অর্ডার কেডিট পুলে যথেষ্ট টাকা নেই। অর্ডার কনফার্ম হয়নি।');
+    const nb = Math.floor(val / 100), np = val - nb * 100;
+    const pid = 'A' + oid + '_pool';
+    ledger.push({ t: 'set', p: 'ctx/' + pid, d: { id: pid, k: 'afo', f: 'ordpool', t: 'afpay', fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট বণ্টন', tn: '', a: pool.pa, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
+    ledger.push({ t: 'update', p: 'creds/ordpool', d: { b: nb, pa: np, lt: pid } });
+  }
+  return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...ins, ...ledger], note: '' };
 }
 async function ordConfirm(k) {
   if (!ecAccess()) return;
@@ -4629,6 +4687,7 @@ async function ordConfirm(k) {
     } catch (e) { alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.code || e.message)); return; }
   }
   alert('কনফার্ম হয়েছে' + (notes.length ? '\n' + notes.join('\n') : ''));
+  ordAfter('confirmed');
 }
 async function ordStep(arg) {
   const [k, nx] = String(arg).split(':');
@@ -4638,6 +4697,7 @@ async function ordStep(arg) {
   const now = Date.now(), bn = (me && me.name) || '';
   try {
     await FB.batch(it.map(o => ({ t: 'update', p: 'orders/' + o.id, d: { st: nx, trk: (o.trk || []).concat({ s: nx, at: now, bn }), bn } })));
+    ordAfter(nx);
   } catch (e) { alert('আপডেট হয়নি: ' + (e.code || e.message)); }
 }
 async function ordCancel(k) {
@@ -4660,6 +4720,7 @@ async function ordCancel(k) {
       done++;
     } catch (e) { alert(done + ' টি বাতিল হয়েছে, বাকিগুলো হয়নি: ' + (e.code || e.message)); return; }
   }
+  ordAfter('cancelled');
   alert('বাতিল হয়েছে, কেডিট ফেরত দেওয়া হয়েছে');
 }
 function invHtml(it) {
@@ -4693,13 +4754,7 @@ function ecSV() {
   const back = '<div class="bar"><button class="g2" data-a="ecBack">← ফিরে যান</button></div>';
   const acc = isA() ? '<h2>এক্সেস</h2><p class="mut">যাকে এক্সেস দেবেন সে অর্ডার গ্রহণ করতে ও ডেলিভারির ব্যবস্থা করতে পারবে।</p>'
     + (STAFF.length ? STAFF.map(s => { const on = !!(ECA[s.id] && ECA[s.id].on); return `<div class="it" style="cursor:default"><div>${esc(s.name)} <span class="tag">${RL[s.role] || ''}</span></div><button class="${on ? 'g2' : ''}" data-a="ecTog" data-id="${esc(s.id)}">${on ? 'এক্সেস বন্ধ করুন' : 'এক্সেস দিন'}</button></div>`; }).join('') : empty('কোনো স্টাফ নেই।')) : '';
-  const L = (ECO || []).slice().sort((a, b) => (a.st == 'pending' ? 0 : 1) - (b.st == 'pending' ? 0 : 1) || crMs(b.at) - crMs(a.at));
-  const row = o => {
-    const b = { pending: [['confirmed', 'অর্ডার গ্রহণ (নিশ্চিত)'], ['cancel', 'বাতিল ও কেডিট ফেরত']], confirmed: [['packed', 'প্যাক হয়েছে']], packed: [['way', 'পথে পাঠানো হয়েছে']], way: [['delivered', 'পৌঁছেছে']] }[o.st] || [];
-    const btns = b.map(([k, l]) => k == 'cancel' ? `<button class="g2" data-a="ecCancel" data-id="${esc(o.id)}">${l}</button>` : `<button data-a="ecAdv" data-id="${esc(o.id + ':' + k)}">${l}</button>`).join('');
-    return ecRowBox(`<div><b>${esc(o.pn)}</b> · ${tk(o.pp)} <span class="tag">${esc(ecLbl[o.st] || o.st)}</span></div><small class="mut">${esc(o.cn || '')} · ${esc(o.cph || '')}</small><br><small class="mut">${esc(o.caddr || '')}</small><br><small class="mut">${esc(ecTm(crMs(o.at)))}</small><div class="bar" style="margin-top:6px">${btns}</div>`);
-  };
-  return back + '<h2>ই-কমার্স</h2>' + acc + '<h2>অর্ডার</h2>' + (L.length ? L.map(row).join('') : empty('এখনো কোনো অর্ডার নেই।'));
+  return back + '<h2>ই-কমার্স</h2>' + acc + '<h2>অর্ডার</h2>' + ordTabsV();
 }
 /* স্টাফের এক্সেস থাকলে অর্ডার শুনবে; বন্ধ হলে বন্ধ */
 function ecWatchStaff() {
@@ -5407,7 +5462,7 @@ const A = {
   opOpen: () => { if (!isA() || !CR_ON()) return; view = { t: 'op' }; opSt = { st: 'loading' }; render(); scrollTo(0, 0); opLoad(); },
   opBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
   opMove: () => { if (isA()) opMoveForm(); },
-  ecS: () => { A.x(); if (!ecAccess()) return; view = { t: 'ecS' }; render(); scrollTo(0, 0); },
+  ecS: () => { A.x(); if (!ecAccess()) return; ORD_T = 'pending'; ORD_N = {}; view = { t: 'ecS' }; render(); scrollTo(0, 0); },
   ecBack: () => { view = null; render(); scrollTo(0, 0); },
   ecT: id => { view = { t: 'ecT', id }; render(); scrollTo(0, 0); },
   dAddrEdit: () => dAddrDlg(),
@@ -5440,9 +5495,11 @@ const A = {
   cartOrderAll: () => cartOrderAll(),
   catAll: id => { view = { t: 'catp', k: id }; render(); scrollTo(0, 0); },
   catBack: () => { view = null; render(); scrollTo(0, 0); },
-  ordOpen: () => { if (!ecAccess()) return; view = { t: 'ord' }; render(); scrollTo(0, 0); },
-  ordBack: () => { view = { t: 'ord' }; render(); scrollTo(0, 0); },
-  ordDet: k => { view = { t: 'ordd', k }; render(); scrollTo(0, 0); },
+  ordOpen: () => { if (!ecAccess()) return; ORD_T = 'pending'; ORD_N = {}; view = { t: 'ord' }; render(); scrollTo(0, 0); },
+  ordBack: () => { view = { t: ORD_FROM }; render(); scrollTo(0, 0); },
+  ordDet: k => { ORD_FROM = view && view.t == 'ecS' ? 'ecS' : 'ord'; view = { t: 'ordd', k }; render(); scrollTo(0, 0); },
+  ordTab: id => { ORD_T = id; render(); },
+  ordMore: id => { ORD_N[id] = (ORD_N[id] || ORD_PAGE) + ORD_PAGE; render(); },
   ordConfirm: k => ordConfirm(k),
   ordCancel: k => ordCancel(k),
   ordStep: a => ordStep(a),
