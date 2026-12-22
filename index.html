@@ -2913,7 +2913,7 @@ async function afLoad() {
     const rfD = mine.rf ? await FB.get('tree/' + mine.rf) : null;
     const kidIds = kids.map(k => k.id);
     let codeErr = '';
-    const errTxt = e => (e && (e.code || e.message)) || 'অজানা ত্রুটি';
+    const errTxt = e => e ? ((e.code ? e.code + ' — ' : '') + (e.message || 'বিস্তারিত নেই')) : 'অজানা ত্রুটি';
     await afCodesEnsure(me.cid, kids, isA()).catch(e => { codeErr = 'কোড তৈরি হয়নি: ' + errTxt(e); });
     const grand = kidIds.length ? await FB.getDocs('tree', [['up', 'in', kidIds]]) : [];
     const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '' } : null;
@@ -2923,7 +2923,9 @@ async function afLoad() {
     const AFcodes = codeList ? Object.fromEntries(codeList.map(c => [c.pos, { code: c.id, by: c.by || '' }])) : null;
     /* যাদের আমি রেফার করেছি, কিন্তু এখনো প্লেসমেন্ট বসায়নি */
     const refd = await FB.getDocs('tree', [['rf', '==', me.cid]]).then(ds => ds.filter(d => !d.up && d.id !== me.cid)).catch(() => []);
-    AF = { st: 'ready', mine, kids, inc, grand, upN, rfN, refd, codes: AFcodes, codeErr, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
+    /* কোড লোড/তৈরি ব্যর্থ হলে প্রতিটি ধাপ আলাদাভাবে পরীক্ষা করে পুরো কারণ দেখানো হয় */
+    const diag = codeErr ? await afProbe() : null;
+    AF = { st: 'ready', mine, kids, inc, grand, upN, rfN, refd, codes: AFcodes, codeErr, diag, cnt: { L: legs[0].length, M: legs[1].length, R: legs[2].length } };
   } catch (e) { AF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
   if (view && view.t === 'af') render();
 }
@@ -3011,7 +3013,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">১৮</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২০</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3135,11 +3137,47 @@ async function afCodesEnsure(cid, kids, owner) {
 }
 function afCodesHtml() {
   if (!AF.codes) {
-    if (AF.codeErr) return `<div class="k"><b>কোড লোড হয়নি</b><p class="bad">${esc(AF.codeErr)}</p><div class="bar"><button data-a="afRetry">আবার চেষ্টা করুন</button></div></div>`;
+    if (AF.codeErr) {
+      const dg = (AF.diag || []).map(d => d.ok === null
+        ? `<div style="margin:10px 0 4px"><b>${esc(d.t)}</b></div>`
+        : `<div style="margin:4px 0">${esc(d.n)}: ${d.ok ? '<span class="ok">✓ ' + esc(d.t) + '</span>' : '<span class="bad">✗ ' + esc(d.t) + '</span>'}</div>`).join('');
+      return `<div class="k"><b>কোড লোড হয়নি</b><p class="bad">${esc(AF.codeErr)}</p>${dg ? `<div class="k"><b>ধাপে ধাপে পরীক্ষা</b>${dg}</div>` : ''}<div class="bar"><button data-a="afRetry">আবার চেষ্টা করুন</button></div></div>`;
+    }
     return `<div class="k"><b>🔒 কোড</b><p class="mut">আপলাইন সেভ করার পর L, M, R কোড দেখা যাবে।</p></div>`;
   }
   const row = sd => { const c = AF.codes[sd]; if (!c) return `<div>${sd}: —</div>`; return c.by ? `<div>${sd}: <span class="mut">ভরা</span></div>` : `<div>${sd}: <b>${esc(c.code)}</b></div>`; };
   return `<div class="k"><b>আমার L / M / R কোড</b>${row('L')}${row('M')}${row('R')}<p class="mut">এই কোড শুধু এই ঘরের জন্য। যাকে বসাবেন তাকেই দিন।</p></div>`;
+}
+/* ধাপে ধাপে পরীক্ষা: কোন পড়া/লেখা আটকাচ্ছে তা আলাদা করে দেখায় (কোড বা ডাটায় হাত দেয় না, শুধু পড়ে) */
+async function afProbe() {
+  const out = [];
+  const run = async (n, fn) => {
+    try { out.push({ n, ok: true, t: await fn() }); }
+    catch (e) { out.push({ n, ok: false, t: errTxtAny(e) }); }
+  };
+  const errTxtAny = e => e ? ((e.code ? e.code + ' — ' : '') + (e.message || 'বিস্তারিত নেই')) : 'অজানা ত্রুটি';
+  await run('১. ইউজার ডকুমেন্ট (users)', async () => { const u = await FB.get('users/' + me.uid); return u.exists ? 'আছে, role = ' + (u.data.role || '(ফাঁকা)') : 'নেই'; });
+  await run('২. নিজের ট্রি (tree)', async () => { const t = await FB.get('tree/' + me.cid); return t.exists ? 'আছে' : 'নেই'; });
+  await run('৩. কোড চিহ্ন পড়া (mycodes)', async () => { const m = await FB.get('mycodes/' + me.cid); return m.exists ? 'আছে' : 'নেই'; });
+  await run('৪. একটি কোড পড়া (slotcode get)', async () => { const s = await FB.get('slotcode/PROBEZZZ'); return s.exists ? 'আছে' : 'নেই (পড়ার নিয়ম কাজ করছে)'; });
+  await run('৫. কোড তালিকা (slotcode list, up = আমি)', async () => { const l = await FB.getDocs('slotcode', [['up', '==', me.cid]]); return 'পাওয়া গেছে ' + bnN(l.length) + 'টি'; });
+  await run('৬. রেফার তালিকা (tree list, তুলনার জন্য)', async () => { const l = await FB.getDocs('tree', [['rf', '==', me.cid]]); return 'পাওয়া গেছে ' + bnN(l.length) + 'টি'; });
+  await run('৭. অন্য মালিক-নিয়ম (afled get, নকল আইডি)', async () => { const a = await FB.get('afled/PROBEZZZ'); return a.exists ? 'আছে' : 'নেই (পড়ার নিয়ম কাজ করছে)'; });
+  await run('৮. ক্রেডিট পুল (creds/ordpool get)', async () => { const c = await FB.get('creds/ordpool'); return c.exists ? 'আছে' : 'নেই (পড়ার নিয়ম কাজ করছে)'; });
+  /* সিদ্ধান্ত: ধাপগুলো থেকে মূল কারণ কোনটি সেটি বলে দেয় */
+  const g = n => out.find(x => x.n.startsWith(n));
+  const usr = g('১.'), role = !!(usr && usr.ok && /role = owner/.test(usr.t));
+  const getOk = !!(g('৪.') && g('৪.').ok), listOk = !!(g('৫.') && g('৫.').ok);
+  const ownerOthersFail = !!(g('৭.') && !g('৭.').ok) && !!(g('৮.') && !g('৮.').ok);
+  let v;
+  if (!usr || !usr.ok) v = 'মূল কারণ: users ডকুমেন্ট পড়া যাচ্ছে না। লগইন বা users-এর নিয়ম সমস্যা।';
+  else if (!role) v = 'মূল কারণ: এই আইডির role "owner" নয় (' + usr.t + ')। role ঠিক না থাকলে মালিকের কোনো নিয়মই কাজ করবে না।';
+  else if (listOk) v = 'মূল কারণ এখন নেই: কোড তালিকা পড়া যাচ্ছে। আবার চেষ্টা করুন।';
+  else if (ownerOthersFail) v = 'মূল কারণ: মালিকের অন্য নিয়মও আটকাচ্ছে (ধাপ ৭ ও ৮)। সমস্যা শুধু কোডে নয়। ফায়ারবেসে রুলস ঠিকভাবে পাবলিশ হয়নি বা role-সংক্রান্ত হেল্পার কাজ করছে না।';
+  else if (!getOk) v = 'মূল কারণ: slotcode-এর কোনো নিয়মই কাজ করছে না (পড়াও আটকাচ্ছে)। ফায়ারবেসে ভার্সন ১৭-এর রুলস পাবলিশ হয়নি। রুলস পাবলিশ করুন।';
+  else v = 'মূল কারণ: slotcode পড়া চলছে, কিন্তু তালিকার নিয়ম মিলছে না। ফায়ারবেসের slotcode list নিয়ম পুরোনো। রুলস পাবলিশ করুন।';
+  out.push({ n: 'সিদ্ধান্ত', ok: null, t: v });
+  return out;
 }
 async function afCodeMig() {
   if (!isA()) return;
