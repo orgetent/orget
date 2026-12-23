@@ -708,7 +708,7 @@ async function enter(u) {
   stop(); showLogin('এই একাউন্টে এখন প্রবেশের অনুমতি নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
   if (d.data.role == 'universe') { stop(); showLogin('এই একাউন্টটি ইউনিভার্সের। ' + BASEU() + 'tech লিংকে যান।'); try { await FB.signOut(); } catch (e) { } return; }
   if (!['owner', 'manager', 'officer', 'customer'].includes(d.data.role)) { stop(); showLogin('এই একাউন্টের ভূমিকা এখন আর চালু নেই। মালিকের সাথে কথা বলুন।'); try { await FB.signOut(); } catch (e) { } return; }
-  me = { uid: u, ...d.data }; RNDV = false; if (isC() && me.cid) FB.get('tree/' + me.cid).then(t => { const nm = [...String(me.name || '')].slice(0, 80).join(''); if (!t.exists) return FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm, at: FB.stamp() }); if ((t.data.nm || '') !== nm) return FB.update('tree/' + me.cid, { nm }); }).catch(() => { }); if (isC()) FB.get('randoms/' + u).then(rd => { if (rd.exists && rd.data.st === 'verified') { RNDV = true; rr(); } }).catch(() => { }); if (isA()) ensureLoanBase().catch(() => { }); try { rcLoad(); } catch (e) { } stop(); tab = (isC() && !FEAT.shop) ? 'me' : 'home'; view = null; q = '';
+  me = { uid: u, ...d.data }; RNDV = false; if (isC() && me.cid) FB.get('tree/' + me.cid).then(t => { const nm = [...String(me.name || '')].slice(0, 80).join(''); if (!t.exists) return FB.get('customers/' + me.cid).catch(() => null).then(cu => FB.set('tree/' + me.cid, { id: me.cid, rf: '', up: '', pos: '', a: [], nm, un: (cu && cu.exists && cu.data.usr) || '', at: FB.stamp() })); if ((t.data.nm || '') !== nm) return FB.update('tree/' + me.cid, { nm }); }).catch(() => { }); if (isC()) FB.get('randoms/' + u).then(rd => { if (rd.exists && rd.data.st === 'verified') { RNDV = true; rr(); } }).catch(() => { }); if (isA()) ensureLoanBase().catch(() => { }); try { rcLoad(); } catch (e) { } stop(); tab = (isC() && !FEAT.shop) ? 'me' : 'home'; view = null; q = '';
   $('#m').innerHTML = loaderHTML();
   if (isC()) {
     try {
@@ -1240,7 +1240,7 @@ function custVC(k) {
   const tot = ss.reduce((a, x) => a + x.total, 0), pdd = ss.reduce((a, x) => a + paid(x), 0);
   const fig = d => `<figure data-a="doc" data-id="${esc(d.id)}">${thumb(d.img)}<figcaption>${esc(d.n)}</figcaption></figure>`;
   if (k == 'tx') return crCustBox() + tenureBar(c) + noticeBox() + noteBtn() + (isC() ? ecOrdBox() : '') + `<div class="bar"><button class="${txSub == 'l' ? '' : 'g2'}" data-a="txSub" data-id="l">লেনদেন</button><button class="${txSub == 's' ? '' : 'g2'}" data-a="txSub" data-id="s">সঞ্চয়</button>${lpBtn(c)}</div>` + (txSub == 's' ? lastSvBox(c) + custSavV(c) : heroBox(c, ss, tot, pdd) + lastTxBox(c) + streakLn(c)) + (txSub == 's' ? '' : `<div class="tl"><div><b>${tk(tot)}</b><small>মোট কেনা</small></div><div><b class="ok">${tk(pdd)}</b><small>জমা</small></div><div><b class="bad">${tk(tot - pdd)}</b><small>বাকি</small></div></div><h2>পরিশোধের নিয়ম</h2><div class="k" style="padding:4px 12px">${pdRows(c)}</div><h2>কী কী কিনেছে</h2>${ss.map(saleItemP).join('') || empty('এখনো কিছু কেনেনি।')}${monthlyRecs(c)}`);
-  return `<div class="hero">${pimg ? `<img class="ph" src="${esc(pimg)}" alt="" ${pic ? `data-a="doc" data-id="${esc(pic.id)}"` : ''}>` : '<div class="ph" style="display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:12px">ছবি নেই</div>'}<h2>${esc(dn(c))}${RNDV ? ' <span title="ভেরিফাইড" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#1d9bf0;color:#fff;font-size:12px;line-height:18px;text-align:center;vertical-align:middle;margin-left:4px">✔</span>' : ''}</h2>${c.rnd ? `<small class="mut">ইউজার নেম ${esc(c.id)}</small>` : `<small class="mut">লোন আইডি ${esc(c.loan)}</small>`}<div>${ph.map(x => `<a href="tel:${esc(x)}">${esc(x)}</a>`).join(' · ')}</div></div>`
+  return `<div class="hero">${pimg ? `<img class="ph" src="${esc(pimg)}" alt="" ${pic ? `data-a="doc" data-id="${esc(pic.id)}"` : ''}>` : '<div class="ph" style="display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:12px">ছবি নেই</div>'}<h2>${esc(dn(c))}${RNDV ? ' <span title="ভেরিফাইড" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:#1d9bf0;color:#fff;font-size:12px;line-height:18px;text-align:center;vertical-align:middle;margin-left:4px">✔</span>' : ''}</h2>${c.rnd ? `<small class="mut">ইউজার নেম ${esc(c.id)}</small>` : `<small class="mut">লোন আইডি ${esc(c.loan)}</small>`}${c.usr ? `<small class="mut">ইউজার আইডি ${esc(c.usr)}</small>` : ''}<div>${ph.map(x => `<a href="tel:${esc(x)}">${esc(x)}</a>`).join(' · ')}</div></div>`
     + `<button class="afb" data-a="afOpen"><span class="afb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#f5b301" stroke-width="2.2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></span><span class="afb-tx"><span class="afb-t">অ্যাফিলিয়েট মার্কেটিং</span><small>সহজ ও লাভজনক আয়ের মাধ্যম</small></span><span class="afb-ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#f5b301"/><text x="12" y="16.5" text-anchor="middle" font-size="12" font-weight="700" fill="#0b1f3a" font-family="sans-serif">৳</text></svg></span></button>`
     + `<div class="row"><span>কর্মস্থল</span><span>${esc(c.wp || '—')}</span></div><h2>ভোটার কার্ডের তথ্য</h2><div class="row"><span>NID নম্বর</span><b>${esc(c.nid)}</b></div>${cardRows(c)}<div class="docs">${nd.map(fig).join('')}</div>`
     + `<h2>ডেলিভারি ঠিকানা</h2>${c.dAddr ? `<div class="row"><span>${esc(addrShow(c.dAddr))}</span></div><div class="bar"><button class="g2" data-a="dAddrEdit">পালটান</button></div>` : `<p class="mut">এখনো যোগ করা হয়নি।</p><div class="bar"><button data-a="dAddrEdit">ডেলিভারি ঠিকানা যোগ করুন</button></div>`}`
@@ -2073,6 +2073,7 @@ function tabEd(c, dl) {
   const o = isA(), id = c.id, cm = compl(c, dl), blank = FLD.filter(([k]) => !fv(c, k)), bt = (a, t, x = '') => `<button ${x} data-a="${esc(a)}" data-id="${esc(id)}">${t}</button>`;
   let h = `<p><b>তথ্য ${bnN(cm.p)}% সম্পূর্ণ</b></p>` + (cm.miss.length ? `<p class="mut">যা বাকি: ${cm.miss.map(esc).join(', ')}</p>` : '<p class="ok">সব তথ্য ভরা আছে ✓</p>');
   h += o ? '<p class="mut">মালিক হিসেবে আপনি সব বদলাতে ও মুছতে পারবেন। প্রতিটি বদল "পরিবর্তনের ইতিহাসে" লেখা থাকে।</p>' : '<p class="mut">আগে থেকে ভরা তথ্য বদলানো যায় না, শুধু ফাঁকা ঘর ভরা ও নতুন কিছু যোগ করা যায়। ভুল থাকলে মালিককে জানান।</p>';
+  h += '<h2>ইউজার আইডি</h2>' + (c.usr ? `<p><b>${esc(c.usr)}</b> <small class="mut">একবার বসেছে, বদলানো যায় না। রেফার ও প্লেসমেন্টে এই আইডি দিয়ে কাজ হবে।</small></p>` : `<p class="mut">এখনো বসানো হয়নি। বসালে একবারই হবে, বদলানো যাবে না।</p><div class="bar">${bt('setUid', 'ইউজার আইডি বসান', 'class="g2"')}</div>`);
   h += '<h2>তথ্য</h2><div class="bar">' + (o ? bt('editProf', 'প্রোফাইল সম্পাদনা') + bt('newPh', '+ নম্বর', 'class="g2"') + bt('setWp', 'কর্মস্থল বদলান', 'class="g2"') + bt('newAd', 'অস্থায়ী ঠিকানা যোগ', 'class="g2"') : (blank.length ? bt('fillBlank', 'ফাঁকা তথ্য ভরুন (' + bnN(blank.length) + 'টি)') : '<span class="ok">ফাঁকা ঘর নেই ✓</span>')) + '</div>';
   h += '<div class="bar">' + (canAct() ? bt('phMgr', '📞 নম্বর যোগ/তালিকা', 'class="g2"') : '') + (canAct() ? bt('gAdd', '+ জামিনদার যোগ', 'class="g2"') : '') + bt('setDob', c.dob ? 'জন্মতারিখ বদলান' : 'জন্মতারিখ বসান', 'class="g2"') + bt('setRn', 'রানিং নাম্বার', 'class="g2"') + (o ? bt('setSd', 'শুরুর তারিখ বদলান', 'class="g2"') : '') + '</div>';
   h += '<h2>কিস্তি ও টার্গেট</h2><div class="bar">' + bt('setKt', 'কিস্তির ধরন বদলান', 'class="g2"') + (KT(c) == 'm' ? bt('setPday', 'পরিশোধের তারিখ বসান/বদলান', 'class="g2"') : '') + bt('setTgt', 'মাসিক টার্গেট বসান/বদলান', 'class="g2"') + '</div>';
@@ -2918,8 +2919,10 @@ async function afLoad() {
     const errTxt = e => e ? ((e.code ? e.code + ' — ' : '') + (e.message || 'বিস্তারিত নেই')) : 'অজানা ত্রুটি';
     await afCodesEnsure(afMe(), kids, isA()).catch(e => { codeErr = 'কোড তৈরি হয়নি: ' + errTxt(e); });
     const grand = kidIds.length ? await FB.getDocs('tree', [['up', 'in', kidIds]]) : [];
-    const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '' } : null;
-    const rfN = rfD && rfD.exists ? { id: mine.rf, nm: rfD.data.nm || '' } : null;
+    const upN = upD && upD.exists ? { id: mine.up, nm: upD.data.nm || '', un: upD.data.un || '' } : null;
+    const rfN = rfD && rfD.exists ? { id: mine.rf, nm: rfD.data.nm || '', un: rfD.data.un || '' } : null;
+    /* ইউজার আইডি: কাস্টমারের ডকের usr-কে নিজের ট্রি-তে মেলানো (অন্যদের কাছে এই নামেই দেখাবে) */
+    if (!isA()) { try { const cu = await FB.get('customers/' + me.cid), un = cu.exists ? (cu.data.usr || '') : ''; if ((mine.un || '') !== un) { await FB.update('tree/' + afMe(), { un }); mine.un = un; } } catch (e) { } }
     /* মাস্টার সবসময় কোড দেখবে (উপরে কেউ নেই); বাকিরা বসার পরে। লোড ব্যর্থ হলে কারণ দেখানো হয় */
     let AFcodes = null;
     if (isA()) {
@@ -2948,11 +2951,11 @@ function afGraph(m) {
 function afRefdHtml() {
   const L = AF.refd || [];
   if (!L.length) return '';
-  return `<div class="k"><b>আমার রেফার করা (এখনো বসেনি)</b>${L.map(d => `<div>${esc(d.nm || '—')} <small>${esc(d.id)}</small></div>`).join('')}<p class="mut">এরা প্লেসমেন্ট বসালে তাদের আপলাইন অনুযায়ী গ্রাফে যাবে।</p></div>`;
+  return `<div class="k"><b>আমার রেফার করা (এখনো বসেনি)</b>${L.map(d => `<div>${esc(d.nm || '—')} <small>${esc(d.un || d.id)}</small></div>`).join('')}<p class="mut">এরা প্লেসমেন্ট বসালে তাদের আপলাইন অনুযায়ী গ্রাফে যাবে।</p></div>`;
 }
 function afGraphLR(m) {
   const N = (d, label) => d
-    ? `<div class="afn"><small>${esc(label || '')}</small><b>${esc(d.nm || '—')}</b><small>${esc(d.id)}</small></div>`
+    ? `<div class="afn"><small>${esc(label || '')}</small><b>${esc(d.nm || '—')}</b><small>${esc(d.un || d.id)}</small></div>`
     : `<div class="afn afn-e"></div>`;
   const place = ['L', 'M', 'R'].map(sd => AF.kids.find(x => x.pos === sd) || null);
   const grp = place.map((p, i) => {
@@ -2962,16 +2965,41 @@ function afGraphLR(m) {
   return `<div class="afg2">`
     + `<div class="afg2-top">${N(AF.upN, 'আপলাইন')}${N(AF.rfN, 'রেফারকারী')}</div>`
     + `<div class="afg2-vline"></div>`
-    + `<div class="afg2-me">${N({ id: afMe(), nm: m.nm || me.name }, 'নিজের আইডি')}</div>`
+    + `<div class="afg2-me">${N({ id: afMe(), un: (AF.mine || m).un || '', nm: m.nm || me.name }, 'নিজের আইডি')}</div>`
     + `<div class="afg2-vline"></div>`
     + `<div class="afg2-row">${grp}</div>`
     + `<p class="afg-cnt">L${bnN(AF.cnt.L)} M${bnN(AF.cnt.M)} R${bnN(AF.cnt.R)}</p></div>`;
+}
+/* ইউজার আইডি: ছোট ইংরেজি অক্ষর ও সংখ্যা, ৩-২০টি, অন্তত একটি অক্ষর (শুধু সংখ্যা হলে লোন নম্বরের সাথে মিলতে পারে) */
+const USR_OK = s => /^(?=.*[a-z])[a-z0-9]{3,20}$/.test(s);
+async function usrTaken(usr) {
+  const [a, b] = await Promise.all(['loginIndex/' + usr, 'userids/' + usr].map(p => FB.get(p).then(d => d.exists)));
+  return a || b;
+}
+async function usrSet(cid, raw) {
+  const usr = String(raw || '').trim().toLowerCase();
+  if (!USR_OK(usr)) throw new Error('ইউজার আইডি ৩ থেকে ২০টি ছোট ইংরেজি অক্ষর বা সংখ্যায় হতে হবে, অন্তত একটি অক্ষর সহ।');
+  if (await usrTaken(usr)) throw new Error('এই ইউজার আইডি আগে থেকেই আছে বা লগইন আইডির সাথে মিলছে। অন্য আইডি দিন।');
+  const ops = [{ t: 'set', p: 'userids/' + usr, d: { cid, at: Date.now() } }, { t: 'update', p: 'customers/' + cid, d: { usr } }];
+  const tr = await FB.get('tree/' + cid);
+  if (tr.exists) ops.push({ t: 'update', p: 'tree/' + cid, d: { un: usr } });
+  await FB.batch(ops);
+  return usr;
+}
+/* রেফার/খোঁজার আইডি: আগে ইউজার আইডি, না থাকলে পুরোনো (র‍্যান্ডম) কাস্টমার আইডি */
+async function afResolveUid(raw) {
+  const v = crNormId(raw);
+  if (!/^[a-z0-9]{3,20}$/.test(v)) return null;
+  const m = await FB.get('userids/' + v).catch(() => null);
+  if (m && m.exists) return m.data.cid;
+  const t = await FB.get('tree/' + v).catch(() => null);
+  return t && t.exists ? v : null;
 }
 async function afLook(tid, v) {
   const el = document.getElementById(tid); if (!el) return;
   const id = crNormId(v);
   if (!id) { el.textContent = ''; return; }
-  try { const d = await FB.get('tree/' + id); el.textContent = d.exists ? 'নাম: ' + (d.data.nm || '—') : 'এই আইডি পাওয়া যায়নি'; }
+  try { const rid = await afResolveUid(id); const d = rid ? await FB.get('tree/' + rid) : { exists: false }; el.textContent = d.exists ? 'নাম: ' + (d.data.nm || '—') : 'এই আইডি পাওয়া যায়নি'; }
   catch (e) { el.textContent = ''; }
 }
 const AF_TABS = [['refer', 'রেফার ইনকাম'], ['gen', 'জেনারেশন ইনকাম'], ['cashback', 'ক্যাশব্যাক ইনকাম'], ['royalty', 'রয়্যালটি ইনকাম']];
@@ -3024,7 +3052,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৭</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৯</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3119,13 +3147,15 @@ async function afDiagMsg(e, up, pos, req) {
 /* রেফার বসানো (শুধু রেফার, প্লেসমেন্ট ছাড়া): একবার বসলে বদলানো যাবে না */
 async function afRef() {
   const msg = t => { const e = document.getElementById('afE'); if (e) e.textContent = t; };
-  const rf = crNormId($('#af_rf') ? $('#af_rf').value : '');
-  if (!CR_ID_OK(rf)) return msg('রেফারের সঠিক ইউজার আইডি দিন।');
+  const typed = crNormId($('#af_rf') ? $('#af_rf').value : '');
+  if (!typed) return msg('রেফারের ইউজার আইডি দিন।');
+  const rf = await afResolveUid(typed);
+  if (!rf) return msg('এই রেফার আইডি পাওয়া যায়নি।');
   if (rf === afMe()) return msg('নিজের আইডি দিয়ে রেফার করা যাবে না।');
   const rfDoc = await FB.get('tree/' + rf);
   if (!rfDoc.exists) return msg('এই রেফার আইডি পাওয়া যায়নি।');
   if (rf !== AF_MASTER && !rfDoc.data.up) return msg('এই আইডির প্লেসমেন্ট নেই, তাই রেফার হিসেবে নেওয়া যাবে না।');
-  crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rf)}</b> (${esc(rfDoc.data.nm || '')})।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
+  crDlg('নিশ্চিত করুন', `<p>রেফার <b>${esc(rfDoc.data.un || rf)}</b> (${esc(rfDoc.data.nm || '')})।</p><p class="bad">একবার বসালে আর বদলানো যাবে না।</p>`, 'বসান', async (v, setMsg) => {
     try {
       await FB.update('tree/' + afMe(), { rf, nm: afNm(), at: FB.stamp() });
       AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
@@ -4875,12 +4905,14 @@ async function afChainOps(od, oid, bn) {
   // প্রাপকের হিসাব: ক্যাশব্যাক সবসময় ক্রেতার; রেফার/জেনারেশন শুধু চালু ক্রেডিটে; বন্ধ থাকলে মাস্টারের ব্যালেন্সে (অ্যাফিলিয়েট রেকর্ডে কিছু থাকবে না)
   const cache = {}, credOf = async id => { if (!(id in cache)) cache[id] = await FB.get('creds/c_' + id); return cache[id]; };
   const items = [];
+  let masterNew = false; /* মাস্টারের ক্রেডিট হিসাব এখনো নেই: মালিকের কনফার্মে একই ব্যাচে খোলা হবে */
   for (const it of res.items) {
     if (it.to === 'COMPANY') { items.push(it); continue; }
     let to = it.to;
     if (it.kind !== 'cashback' && to !== AF_MASTER) { const c = await credOf(to); if (!c.exists || c.data.ta === false) to = AF_MASTER; }
     const c2 = await credOf(to);
-    if (!c2.exists) throw new Error((to === AF_MASTER ? 'মাস্টার আইডির' : 'একাউন্টের') + ' ক্রেডিট হিসাব পাওয়া যায়নি। অর্ডার কনফার্ম হয়নি।');
+    if (!c2.exists && !(to === AF_MASTER && isA())) throw new Error((to === AF_MASTER ? 'মাস্টার আইডির' : 'একাউন্টের') + ' ক্রেডিট হিসাব পাওয়া যায়নি। অর্ডার কনফার্ম হয়নি।');
+    if (!c2.exists) masterNew = true;
     items.push({ ...it, to });
   }
   const tos = [...new Set(items.map(i => i.to).filter(t => t && t !== 'COMPANY'))];
@@ -4905,7 +4937,7 @@ async function afChainOps(od, oid, bn) {
     ledger.push({ t: 'set', p: 'ctx/' + pid, d: { id: pid, k: 'afo', f: 'ordpool', t: 'afpay', fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট বণ্টন', tn: '', a: pool.tk, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
     ledger.push({ t: 'update', p: 'creds/ordpool', d: { b: FB.incr(-pool.tk), lt: pid } });
   }
-  return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...ins, ...ledger], note: '' };
+  return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...(masterNew ? [{ t: 'set', p: 'creds/c_' + AF_MASTER, d: { b: 0, lid: '', nm: 'মাস্টার আইডি', t: 'master', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp(), ta: false } }] : []), ...ins, ...ledger], note: '' };
 }
 async function ordBatchTrace(ops) {
   try { await FB.batch(ops); } catch (e) {
@@ -6116,6 +6148,9 @@ const A = {
   cbPick: id => { cbSel = id || null; $('#cbr').innerHTML = cbRes(); if (cbSel) { const e = $('#cbamt'); if (e) e.focus(); } },
   cbPay: async id => { if (!can('pay')) { alert('এই কাজের অনুমতি মালিক দেননি'); return; } if (cbBusy) return; const e = $('#cbamt'), e2 = $('#cbsv'), amt = Math.round(+(e && e.value) || 0), sv = Math.round(+(e2 && e2.value) || 0); if (!(amt > 0) && !(sv > 0)) { alert('কিস্তি বা সঞ্চয়, অন্তত একটির পরিমাণ দিন'); return; } cbBusy = true; try { let r = true; if (amt > 0) r = await collectCore(id, amt, today()); if (r !== false && sv > 0) r = await savDeposit(id, sv); if (r !== false) { cbSel = null; cbQ = ''; render(); } } catch (er) { alert('ব্যর্থ: ' + (er.code || er.message || er)); } cbBusy = false; },
   accEvery: () => { const P = pend().filter(t => isA() || t.by == mySid()); if (!P.length || !isA()) return; if (!confirm(bnN(P.length) + 'টি জমার সব টাকা বুঝে পেয়েছেন?')) return; P.forEach(t => A.acc(t.k)); },
+  setUid: id => { const c0 = D.c.find(x => x.id == id); if (!c0 || c0.usr || !(isA() || can('cedit'))) return;
+    form('ইউজার আইডি বসান', '<p class="mut">ছোট ইংরেজি অক্ষর ও সংখ্যা, ৩ থেকে ২০টি, অন্তত একটি অক্ষর। একবার বসলে মালিকও বদলাতে পারবেন না।</p>' + F('usr', 'ইউজার আইডি', 'text', '', 'autocapitalize="none" required maxlength="20"'),
+      async r => { try { c0.usr = await usrSet(id, r.usr); } catch (e) { alert(e.message || e); return false; } render(); }); },
   setRn: id => { const c0 = D.c.find(x => x.id == id); if (!c0 || !canAct()) return; const ph = [...new Set((c0.phones || [c0.phone]).filter(Boolean))], cur = runNo(c0), all = ph.concat(cur && !ph.includes(cur) ? [cur] : []);
     form('রানিং নাম্বার', '<p class="mut">কল আইকনে চাপলে এই নাম্বারে ফোন যাবে।</p>' + S('sel', 'আগের নাম্বার থেকে বেছে নিন', all.map(n => `<option value="${esc(n)}" ${n == cur ? 'selected' : ''}>${esc(n)}</option>`).join('')) + F('nw', 'অথবা নতুন নাম্বার লিখুন (ঐচ্ছিক)', 'tel', '', 'inputmode="tel"'),
       r => { const c = D.c.find(x => x.id == id); if (!c) return; const nw = String(r.nw || '').trim().replace(/[\s]+/g, ''), v = nw || String(r.sel || '').trim(); if (!/^\+?[0-9-]{6,20}$/.test(v)) { alert('সঠিক ফোন নাম্বার দিন'); return false; } c.rn = v; if (nw && isA() && !(c.phones || []).includes(v) && c.phone != v) c.phones = (c.phones && c.phones.length ? c.phones : [c.phone]).concat(v); save(); render(); }); },
@@ -6128,10 +6163,14 @@ const A = {
   logout: async () => { try { Object.keys(localStorage).filter(k => k.startsWith(LSP + CC_KEY)).forEach(k => localStorage.removeItem(k.slice(LSP.length))); } catch (e) { } stop(); try { await FB.signOut(true); } catch (e) { } location.reload(); },
 
   /* --- কাস্টমার --- */
-  addC: () => !can('cadd') ? alert('এই কাজের অনুমতি মালিক দেননি') : form('নতুন কাস্টমার একাউন্ট', '<div id="dupbox"></div><input type="hidden" name="force" value="">' + sec('কাস্টমার (সব তথ্য ও কাগজ লাগবে)') + enFld() + F('name', nmBn, 'text', '', 'required') + '<label>ফোন নম্বর *<input name="ph" type="tel" required></label><div id="phs"></div><button type="button" class="g2" data-a="addPh">+ আরেকটি নম্বর যোগ করুন</button>' + (isA() ? S('off', 'কোন অফিসারের অধীনে', offOpts('')) : '') + F('address', 'স্থায়ী (স্থানীয়) ঠিকানা') + F('dob', 'জন্মতারিখ (ঐচ্ছিক, জন্মদিনে শুভেচ্ছা দেখাবে)', 'date', '', 'min="1920-01-01" max="' + today() + '"') + F('wp', 'কোথায় চাকরি/ব্যবসা করেন') + F('pday', 'প্রতি মাসের কত তারিখে টাকা দেবেন (১ থেকে ৩১ এর একটি সংখ্যা, যেমন ১০)', 'number', '', 'min="1" max="31" inputmode="numeric"') + F('tgt', 'মাসিক কালেকশন টার্গেট (টাকা, ঐচ্ছিক)', 'number', '', 'min="0"') + F('nid', 'ভোটার কার্ড (NID) নম্বর', 'text', '', 'required inputmode="numeric"') + FI('photo', 'কাস্টমারের ছবি', 1) + FI('nf', 'ভোটার কার্ড: সামনের পাশ', 1) + FI('nb', 'ভোটার কার্ড: পিছনের পাশ', 1) + scanBtns + cardFlds() + sec('কাস্টমারের লগইন (লোন আইডি ইউজার আইডি হবে)') + F('pin', '৪ সংখ্যার পিন (পাসওয়ার্ড)', 'tel', '', 'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"') + sec('অস্থায়ী ঠিকানা ও বাড়িওয়ালা') + F('ta', 'অস্থায়ী ঠিকানা') + F('ln', 'বাড়িওয়ালার নাম') + F('lp', 'বাড়িওয়ালার ফোন', 'tel'), async r => {
+  addC: () => !can('cadd') ? alert('এই কাজের অনুমতি মালিক দেননি') : form('নতুন কাস্টমার একাউন্ট', '<div id="dupbox"></div><input type="hidden" name="force" value="">' + sec('কাস্টমার (সব তথ্য ও কাগজ লাগবে)') + enFld() + F('name', nmBn, 'text', '', 'required') + '<label>ফোন নম্বর *<input name="ph" type="tel" required></label><div id="phs"></div><button type="button" class="g2" data-a="addPh">+ আরেকটি নম্বর যোগ করুন</button>' + (isA() ? S('off', 'কোন অফিসারের অধীনে', offOpts('')) : '') + F('address', 'স্থায়ী (স্থানীয়) ঠিকানা') + F('dob', 'জন্মতারিখ (ঐচ্ছিক, জন্মদিনে শুভেচ্ছা দেখাবে)', 'date', '', 'min="1920-01-01" max="' + today() + '"') + F('wp', 'কোথায় চাকরি/ব্যবসা করেন') + F('pday', 'প্রতি মাসের কত তারিখে টাকা দেবেন (১ থেকে ৩১ এর একটি সংখ্যা, যেমন ১০)', 'number', '', 'min="1" max="31" inputmode="numeric"') + F('tgt', 'মাসিক কালেকশন টার্গেট (টাকা, ঐচ্ছিক)', 'number', '', 'min="0"') + F('nid', 'ভোটার কার্ড (NID) নম্বর', 'text', '', 'required inputmode="numeric"') + FI('photo', 'কাস্টমারের ছবি', 1) + FI('nf', 'ভোটার কার্ড: সামনের পাশ', 1) + FI('nb', 'ভোটার কার্ড: পিছনের পাশ', 1) + scanBtns + cardFlds() + sec('কাস্টমারের লগইন (লোন আইডি ইউজার আইডি হবে)') + F('pin', '৪ সংখ্যার পিন (পাসওয়ার্ড)', 'tel', '', 'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"') + F('usr', 'ইউজার আইডি (ঐচ্ছিক; ছোট ইংরেজি অক্ষর ও সংখ্যা, ৩-২০টি, অন্তত একটি অক্ষর; একবার বসলে বদলানো যাবে না)', 'text', '', 'autocapitalize="none" maxlength="20"') + sec('অস্থায়ী ঠিকানা ও বাড়িওয়ালা') + F('ta', 'অস্থায়ী ঠিকানা') + F('ln', 'বাড়িওয়ালার নাম') + F('lp', 'বাড়িওয়ালার ফোন', 'tel'), async r => {
     const ph = new FormData($('#f')).getAll('ph').map(x => x.trim()).filter(Boolean), nid = nidN(r.nid);
     if (nid.length < 5) { alert('ভোটার কার্ড নম্বর সঠিক দিন'); return false; }
     if (!/^\d{4}$/.test(r.pin || '')) { alert('পিন ঠিক ৪টি সংখ্যা হতে হবে'); return false; }
+    const usr = String(r.usr || '').trim().toLowerCase();
+    if (usr && !USR_OK(usr)) { alert('ইউজার আইডি ৩ থেকে ২০টি ছোট ইংরেজি অক্ষর বা সংখ্যায় হতে হবে, অন্তত একটি অক্ষর সহ'); return false; }
+    if (usr && offLine()) { alert('অফলাইনে ইউজার আইডি দেওয়া যাবে না। অনলাইনে এসে এডিট থেকে বসান।'); return false; }
+    if (usr && await usrTaken(usr)) { alert('এই ইউজার আইডি আগে থেকেই আছে বা লগইন আইডির সাথে মিলছে।'); return false; }
     const force = isA() && r.force == '1', phsN = ph.map(phN).filter(Boolean);
     if (!force) { const dk = offLine() ? localDupOf(nid, phsN, '') : await dupFind(nid, phsN, ''); if (dk) { showDup(dk); alert('এর আগে একাউন্ট খোলা আছে। উপরের লাল বক্সে বিস্তারিত দেখুন।'); return false; } }
     const L = [['photo', 'কাস্টমারের ছবি'], ['nf', 'ভোটার কার্ড (সামনে)'], ['nb', 'ভোটার কার্ড (পিছনে)'], ['gphoto', 'জামিনদারের ছবি'], ['gnf', 'জামিনদারের ভোটার কার্ড (সামনে)'], ['gnb', 'জামিনদারের ভোটার কার্ড (পিছনে)']];
@@ -6139,6 +6178,7 @@ const A = {
     if (!im[0] || !im[1] || !im[2]) { alert('কাস্টমারের ছবি এবং ভোটার কার্ডের দুই পাশের ছবি লাগবেই'); return false; }
     const off = isA() ? (r.off || '') : me.sid;
     const c = { id: uid(), name: r.name, phone: ph[0], phones: ph, address: r.address, wp: r.wp || '', dob: r.dob || '', en: r.en || '', fa: r.fa || '', mo: r.mo || '', pob: r.pob || '', isd: r.isd || '', bg: r.bg || '', at: Date.now(), pd: '', pday: pdayOf(r.pday), tgt: Math.max(0, Math.round(+r.tgt || 0)), tgh: (+r.tgt > 0 ? [{ from: ymOf(today()), amt: Math.round(+r.tgt), at: today(), by: me.name }] : []), tl: (r.ta || r.ln || r.lp) ? [{ a: r.ta || '', ln: r.ln || '', lp: r.lp || '', d: today() }] : [], nid: r.nid, gn: r.gn || '', gp: r.gp || '', gi: r.gi || '', nn: r.nn || '', nr: r.nr || '', np: r.np || '', gl: r.glk || '', nl: r.nlk || '', officerId: off, mg: mgFor(off), th };
+    if (usr) c.usr = usr;
     if (offLine()) { await addCOffline(c, im, off, r); return; }
     try {
       c.loan = await FB.tx(async t => {
@@ -6147,7 +6187,7 @@ const A = {
         while ((await t.get('loginIndex/' + n)).exists) n++;
         c.loan = String(n);
         if (window.__SHOPTEST) { const ac = await t.get('meta/acct'), a0 = ac.exists ? (+ac.data.n || 0) : 0; if (a0 >= TESTMAX) { const e = new Error(TESTMSG); e.code = TESTMSG; throw e; } t.set('meta/acct', { n: a0 + 1 }); }
-        t.set('cnt/loan', { n }); idxKeys(nid, phsN).forEach(([p]) => { if (!xi.have[p]) t.set(p, idxDoc(c, me.name)); }); t.set('customers/' + c.id, c); t.set('loginIndex/' + n, { v: 1, role: 'customer', cid: c.id, mg: c.mg || '', of: c.officerId || '' });
+        t.set('cnt/loan', { n }); idxKeys(nid, phsN).forEach(([p]) => { if (!xi.have[p]) t.set(p, idxDoc(c, me.name)); }); t.set('customers/' + c.id, c); if (usr) t.set('userids/' + usr, { cid: c.id, at: Date.now() }); t.set('loginIndex/' + n, { v: 1, role: 'customer', cid: c.id, mg: c.mg || '', of: c.officerId || '' });
         return String(n);
       });
     } catch (e) { if (e && e.dup) { showDup(e.dup); alert('এর আগে একাউন্ট খোলা আছে। উপরের লাল বক্সে বিস্তারিত দেখুন।'); return false; } alert('লোন আইডি তৈরি করা যায়নি: ' + (e.code || e.message || '') + '। আবার সংরক্ষণ চাপুন।'); return false; }
