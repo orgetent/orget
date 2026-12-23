@@ -3074,7 +3074,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৫</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৬</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -5087,6 +5087,37 @@ async function ordSettings() {
       alert('সেটিংস সংরক্ষণ হয়েছে');
     }, '');
 }
+/* ডায়াগনসিস: শুধু পড়া; কনফার্ম ব্যর্থ হলে কোন শর্ত মিলছে না তা দেখায় */
+async function ordDiagText(o, ops) {
+  const L = ['--- ডায়াগনসিস (শুধু পড়া, কিছু লেখা হয়নি) ---', 'ভূমিকা: ' + (me && me.role) + ' | uid: ' + (me && me.uid), 'অর্ডার: ' + o.id + ' | পণ্য: ' + o.pid + ' | শাখা: ' + (o.sh || 'মূল')];
+  const ex = async p => { try { return await FB.getRoot(p); } catch (e) { return { exists: false, err: e.code || e.message, data: {} }; } };
+  const tag = r => r.err ? ' (পড়া যায়নি: ' + r.err + ')' : '';
+  const o0 = await ex('orders/' + o.id);
+  L.push('orders: ' + (o0.exists ? 'আছে, st=' + o0.data.st + ', pp=' + o0.data.pp + ', cid=' + o0.data.cid : 'নেই') + tag(o0));
+  const pc = await ex('pcost/' + o.pid); L.push('pcost: ' + (pc.exists ? 'buy=' + pc.data.buy : 'নেই') + tag(pc));
+  const rt = await ex('afset/rates'); L.push('afset/rates: ' + (rt.exists ? 'আছে' : 'নেই') + tag(rt));
+  const pr = await ex('products/' + o.pid); L.push('products: ' + (pr.exists ? 'qty=' + pr.data.qty + ', ec=' + pr.data.ec : 'নেই') + tag(pr));
+  const mo = await ex('creds/c_' + AF_MASTER); L.push('creds/c_' + AF_MASTER + ': ' + (mo.exists ? 'আছে' : 'নেই'));
+  const op2 = await ex('creds/ordpool'); L.push('creds/ordpool: ' + (op2.exists ? 'b=' + op2.data.b : 'নেই'));
+  for (const op of ops) {
+    if (!op.p) continue;
+    const r = await ex(op.p);
+    if (op.t === 'set') L.push('SET ' + op.p + ': ' + (r.exists ? 'আগে থেকেই আছে (create ব্যর্থ)' : 'নতুন') + tag(r));
+    else L.push('UPDATE ' + op.p + ': ' + (r.exists ? 'আছে, b=' + (r.data.b !== undefined ? r.data.b : '-') + ', ta=' + (r.data.ta !== undefined ? r.data.ta : '-') : 'নেই (update ব্যর্থ)') + tag(r));
+  }
+  const af = ops.find(x => x.p && x.p.indexOf('afled/') === 0);
+  if (af) {
+    const d = af.d;
+    L.push('sale=' + d.sale + ' (পূর্ণ: ' + Number.isInteger(d.sale) + '), cost=' + d.cost + ' (পূর্ণ: ' + Number.isInteger(d.cost) + ')');
+    L.push('total=' + d.total + ', (sale-cost)*100=' + ((d.sale - d.cost) * 100) + ' → ' + (d.total === (d.sale - d.cost) * 100 ? 'মিলছে' : 'মিলছে না'));
+    L.push('items=' + (d.items || []).length + ', tos=' + JSON.stringify(d.tos || []));
+    (d.items || []).forEach((it, i) => L.push('  item[' + i + ']: to=' + it.to + ', amt=' + it.amt + ' (পূর্ণ: ' + Number.isInteger(it.amt) + '), kind=' + it.kind));
+  }
+  const pool = ops.find(x => x.p && /ctx\/A.*_pool$/.test(x.p));
+  if (pool && af) L.push('pool a=' + pool.d.a + ', a*100 <= total: ' + (pool.d.a * 100 <= af.d.total));
+  ops.filter(x => x.p && x.p.indexOf('ctx/') === 0 && x.t === 'set').forEach(x => L.push('ctx ' + x.p + ': k=' + x.d.k + ', t=' + x.d.t + ', a=' + x.d.a + ' (পূর্ণ: ' + Number.isInteger(x.d.a) + ')'));
+  return L.join('\n');
+}
 async function ordConfirm(k) {
   if (!ecAccess()) return;
   const it = ordItems(k);
@@ -5108,8 +5139,10 @@ async function ordConfirm(k) {
   let done = 0;
   const notes = [];
   for (const o of it) {
+    let chOps = [];
     try {
       const ch = await afChainOps(o, o.id, bn);
+      chOps = ch.ops || [];
       if (ch.note) notes.push(ch.note);
       await ordBatchTrace([
         ...(o.sh ? [] : [{ t: 'update', p: 'products/' + o.pid, d: { qty: FB.incr(-1) } }]),
@@ -5122,7 +5155,10 @@ async function ordConfirm(k) {
         catch (e) { alert('অর্ডার কনফার্ম হয়েছে, কিন্তু শাখার স্টক কমানো যায়নি: ' + (e.code || e.message)); return; }
         FB.batchAbs([{ t: 'update', p: 'shops/' + o.sh + '/products/' + o.pid, d: { ls: now } }]).catch(() => { });
       } else FB.update('products/' + o.pid, { ls: now }).catch(() => { });
-    } catch (e) { alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code)); return; }
+    } catch (e) {
+      let rep = ''; try { rep = await ordDiagText(o, [{ t: 'update', p: 'products/' + o.pid }, { t: 'update', p: 'orders/' + o.id }].concat(chOps)); } catch (x) { rep = 'ডায়াগনসিস ব্যর্থ: ' + (x.code || x.message); }
+      alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code) + '\n\n' + rep); return;
+    }
   }
   alert('কনফার্ম হয়েছে' + (notes.length ? '\n' + notes.join('\n') : ''));
   ordAfter('confirmed');
