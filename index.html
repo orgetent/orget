@@ -3024,7 +3024,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২২</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৩</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3033,8 +3033,9 @@ function afV() {
   if (afMe() === AF_MASTER) return back + `<h2>মাস্টার আইডি</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.up) return back + `<h2>আমার প্লেসমেন্ট</h2>` + actBox + afGraph(m) + afIncomeHtml();
   if (m.rf) return back + `<h2>প্লেসমেন্ট বসান</h2>` + afGraph(m) + `<p class="mut">রেফার: <b>${esc(m.rf)}</b> (রেফার বদলানো যাবে না)। আপলাইনের L/M/R কোড দিয়ে বসান।</p>` + actBox
-    + `<label>আপলাইনের কোড<input id="af_code" autocomplete="off" autocapitalize="characters" placeholder="যেমন: AB12CD34"></label>`
-    + `<div class="bar"><button data-a="afPlace">কোড দিয়ে বসান</button></div><p id="afE" class="bad"></p>`;
+    + (AF.pdiag ? afPdiagHtml() : '')
+    + `<label>আপলাইনের কোড<input id="af_code" autocomplete="off" autocapitalize="characters" placeholder="যেমন: AB12CD34" value="${esc(AF.pcode || '')}"></label>`
+    + `<div class="bar"><button data-a="afPlace">কোড দিয়ে বসান</button><button class="g2" data-a="afPlaceTest">ধাপে ধাপে পরীক্ষা (বসানো ছাড়া)</button></div><p id="afE" class="bad"></p>`;
   return back + `<h2>রেফার বসান</h2><p class="mut">একবার বসালে আর বদলানো যাবে না। রেফারের নিজের প্লেসমেন্ট থাকতে হবে। প্লেসমেন্ট পরে আলাদাভাবে বসানো যাবে।</p>` + actBox
     + `<label>রেফারের ইউজার আইডি<input id="af_rf" autocomplete="off" onchange="afLook('af_rfn', this.value)"></label><p id="af_rfn" class="mut"></p>`
     + `<div class="bar"><button data-a="afRef">রেফার বসান</button></div><p id="afE" class="bad"></p>`;
@@ -3195,6 +3196,71 @@ async function afProbe() {
   out.push({ n: 'সিদ্ধান্ত', ok: null, t: v });
   return out;
 }
+/* ===== প্লেসমেন্ট পরীক্ষা (v23): কোন ধাপে আটকাচ্ছে তা আলাদা করে দেখায়। কিছু লেখে না, শুধু পরীক্ষা ডকুমেন্ট বাদে ===== */
+const afEtx = e => e ? ((e.code ? e.code + ' — ' : '') + (e.message || 'বিস্তারিত নেই')) : 'অজানা ত্রুটি';
+function afPdiagHtml() {
+  const P = AF.pdiag || {};
+  const rows = (P.lines || []).map(d => d.ok === null
+    ? `<div style="margin:10px 0 4px"><b>${esc(d.t)}</b></div>`
+    : `<div style="margin:4px 0">${esc(d.n)}: ${d.ok ? '<span class="ok">✓ ' + esc(d.t) + '</span>' : '<span class="bad">✗ ' + esc(d.t) + '</span>'}</div>`).join('');
+  return `<div class="k"><b>বসানোর ধাপে ধাপে পরীক্ষা</b>${P.err ? `<p class="bad">বসানো হয়নি: ${esc(P.err)}</p>` : ''}${rows}<div class="bar"><button class="g2" data-a="afPdiagClose">বন্ধ করুন</button></div></div>`;
+}
+async function afPlaceDiag(code) {
+  const out = [];
+  const pid = 'p_' + me.uid;
+  let r1 = false;
+  try { await FB.batch([{ t: 'set', p: 'rulesprobe/' + pid, d: { v: 23 } }]); out.push({ n: '১. নতুন রুলস চালু (একক লেখা)', ok: true, t: 'ঠিক আছে' }); r1 = true; }
+  catch (e) { out.push({ n: '১. নতুন রুলস চালু (একক লেখা)', ok: false, t: afEtx(e) }); }
+  let r2 = null;
+  if (r1) {
+    try { await FB.batch([{ t: 'set', p: 'rulesprobe/' + pid, d: { v: 23 } }, { t: 'set', p: 'rulesprobe2/' + pid, d: { v: 23 } }]); r2 = true; out.push({ n: '২. ব্যাচ + getAfter', ok: true, t: 'ঠিক আছে' }); }
+    catch (e) { r2 = false; out.push({ n: '২. ব্যাচ + getAfter', ok: false, t: afEtx(e) }); }
+  }
+  const mine = await FB.get('tree/' + me.cid).catch(e => { out.push({ n: '৩. নিজের ট্রি', ok: false, t: afEtx(e) }); return null; });
+  if (mine && mine.exists) {
+    const d = mine.data, allowed = ['id', 'rf', 'up', 'pos', 'a', 'at', 'nm', 'pc'];
+    const extra = Object.keys(d).filter(k => !allowed.includes(k));
+    out.push({ n: '৩. ট্রি ফিল্ড রুলসের তালিকায়', ok: extra.length === 0, t: extra.length ? 'অতিরিক্ত: ' + extra.join(', ') : 'সব ফিল্ড ঠিক আছে' });
+    out.push({ n: '৪. রেফার সেট', ok: !!d.rf, t: d.rf || 'নেই' });
+    out.push({ n: '৫. আপলাইন খালি', ok: !d.up, t: d.up ? 'আগেই বসা: ' + d.up : 'খালি' });
+  } else if (mine) out.push({ n: '৩. নিজের ট্রি', ok: false, t: 'নেই' });
+  if (code) {
+    const sc = await FB.get('slotcode/' + code).catch(e => { out.push({ n: '৬. কোড পড়া', ok: false, t: afEtx(e) }); return null; });
+    if (sc) {
+      out.push({ n: '৬. কোড আছে', ok: sc.exists, t: sc.exists ? 'up=' + (sc.data.up || '') + ', pos=' + (sc.data.pos || '') + ', by=' + (sc.data.by || '(খালি)') : 'নেই' });
+      if (sc.exists) {
+        out.push({ n: '৭. ঘর খালি', ok: sc.data.by === '', t: sc.data.by === '' ? 'খালি' : 'নেওয়া হয়েছে' });
+        const up = sc.data.up;
+        const ud = await FB.get('tree/' + up).catch(e => { out.push({ n: '৮. আপলাইন ট্রি', ok: false, t: afEtx(e) }); return null; });
+        if (ud) {
+          out.push({ n: '৮. আপলাইন ট্রি আছে', ok: ud.exists, t: ud.exists ? 'আছে' : 'নেই' });
+          if (ud.exists) {
+            const a = ud.data.a;
+            out.push({ n: '৯. আপলাইনের a তালিকা', ok: Array.isArray(a), t: Array.isArray(a) ? '[' + a.join(', ') + ']' : 'তালিকা নয় বা নেই' });
+            const na = (Array.isArray(a) ? a : []).concat([up + '|' + sc.data.pos]);
+            out.push({ n: '১০. নতুন a হবে', ok: true, t: '[' + na.join(', ') + ']' });
+            out.push({ n: '১১. আপলাইন বসা বা মালিক', ok: up === 'rafayet' || !!ud.data.up, t: up === 'rafayet' ? 'মালিক (রুট)' : (ud.data.up ? 'বসা' : 'বসেনি') });
+          }
+        }
+      }
+    }
+  }
+  const bad = out.filter(d => d.ok === false);
+  let v;
+  if (!r1) v = 'মূল কারণ: নতুন রুলস ফায়ারবেসে চালু নেই। রুলস পেজ থেকে কপি করে Publish করুন।';
+  else if (r2 === false) v = 'মূল কারণ: রুলস চালু আছে, কিন্তু ব্যাচ (getAfter) আটকাচ্ছে। ✗ লাইনের বার্তাটি লিখে পাঠান।';
+  else if (bad.length) v = 'মূল কারণ: নিচের ✗ লাইনের শর্তটি ভাঙছে।';
+  else v = 'সব ধাপ ✓। তবু বসানো আটকালে কারণ ব্যাচের প্লেসমেন্ট শর্তে আছে, সেটি আর লাগাতে হবে।';
+  out.push({ n: '', ok: null, t: v });
+  return out;
+}
+async function afPlaceTest() {
+  const code = String($('#af_code') ? $('#af_code').value : '').trim().toUpperCase();
+  AF.pcode = code;
+  AF.pdiag = { lines: await afPlaceDiag(code), at: Date.now() };
+  render();
+}
+function afPdiagClose() { AF.pdiag = null; render(); }
 async function afCodeMig() {
   if (!isA()) return;
   try {
@@ -3253,7 +3319,7 @@ async function afPlaceCode() {
         { t: 'update', p: 'slotcode/' + code, d: { by: afMe() } }
       ]);
       AF = { st: 'idle' }; $('#dlg').close(); render(); return false;
-    } catch (e) { setMsg('বসানো হয়নি: ' + (e.code || e.message)); return false; }
+    } catch (e) { AF.pdiag = { lines: await afPlaceDiag(code), err: afEtx(e), at: Date.now() }; AF.pcode = code; $('#dlg').close(); render(); return false; }
   }, '');
 }
 async function afPlace() {
@@ -5653,6 +5719,8 @@ const A = {
   afPlace: () => afPlaceCode(),
   afCodeMig: () => afCodeMig(),
   afRetry: () => { AF = { st: 'idle' }; render(); },
+  afPlaceTest: () => afPlaceTest(),
+  afPdiagClose: () => afPdiagClose(),
   afRef: () => afRef(),
   ecBuy: id => ecBuyAsk(id),
   ecTog: id => ecTog(id),
