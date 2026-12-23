@@ -3024,7 +3024,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৫</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৬</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3262,11 +3262,11 @@ async function afPlaceDiag(code) {
 }
 /* প্লেসমেন্টের আসল শর্তগুলো আলাদা করে পরীক্ষা: প্রতিটি শর্ত একটি pp_ ডকুমেন্টে; কোনটি ✗ হয় সেটি দেখায় */
 async function afBisect(code, up, pos, a, mine) {
-  const names = ['আপলাইন খালি', 'রেফার সেট', 'আগের কোড খালি', 'id মেলে', 'ফিল্ড তালিকায়', 'নাম ≤৮০', 'রেফার বদলায়নি', 'কোড স্ট্রিং', 'নিজের আপলাইন নয়', 'ঘর L/M/R', 'আপলাইন মালিক বা বসা', 'a = আপলাইন.a + [আপলাইন|ঘর]'];
+  const names = ['আপলাইন খালি', 'রেফার সেট', 'আগের কোড খালি', 'id মেলে', 'ফিল্ড তালিকায়', 'নাম ≤৮০', 'রেফার বদলায়নি', 'কোড স্ট্রিং', 'নিজের আপলাইন নয়', 'ঘর L/M/R', 'আপলাইন মালিক বা বসা', 'দৈর্ঘ্য = আপলাইন.a + ১', 'আগের অংশ মেলে', 'শেষ ঘর = আপলাইন|ঘর'];
   const out = [];
   const na = (Array.isArray(a) ? a : []).concat([up + '|' + pos]);
   const base = { id: me.cid, rf: mine.rf || '', up, pos, a: na, at: FB.stamp(), nm: afNm(), pc: code };
-  for (let k = 1; k <= 12; k++) {
+  for (let k = 1; k <= 14; k++) {
     const n = 'শর্ত ' + k + ' (' + names[k - 1] + ')';
     try { await FB.batch([{ t: 'set', p: 'pp/' + me.uid + '_' + k, d: Object.assign({}, base, { t: k }) }]); out.push({ n, ok: true, t: 'ঠিক' }); }
     catch (e) { out.push({ n, ok: false, t: afEtx(e) }); }
