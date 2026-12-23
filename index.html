@@ -3052,7 +3052,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৯</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩০</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -4734,6 +4734,7 @@ function ordV() {
   const back = '<div class="bar"><button class="g2" data-a="ecBack">← ফিরে যান</button></div>';
   return back + '<h2>অর্ডার</h2>' + ordTabsV();
 }
+let ORD_STK = null; /* কনফার্মের সময় স্টক কম থাকা পণ্যের তালিকা (লাল লেখার জন্য) */
 function ordDV() {
   const k = view && view.k, it = ordItems(k);
   const back = '<div class="bar"><button class="g2" data-a="ordBack">← ফিরে যান</button></div>';
@@ -4748,6 +4749,7 @@ function ordDV() {
   return back
     + `<div class="hero" style="padding:8px 0"><h2>${multi ? 'প্যাকেজ নম্বর ' + esc(k) : 'অর্ডার নম্বর ' + esc(it[0].no || it[0].id)}</h2><small class="mut">${esc(ecLbl[st] || st)}</small></div>`
     + `<div class="bar" style="margin:8px 0">${top}</div>`
+    + (ORD_STK && ORD_STK.k == k ? `<p style="color:#d32f2f;font-weight:bold;margin:4px 0 10px">আগে প্রডাক্ট স্টক করুন: ${esc(ORD_STK.names.join(', '))}</p>` : '')
     + `<h2>বিস্তারিত</h2><div class="k" style="text-align:left"><b>${esc(it[0].cn || '')}</b> · ${esc(it[0].cph || '')}<br><small class="mut">${esc(it[0].caddr || '')}</small><br><small class="mut">${esc(ecTm(crMs(it[0].at)))}</small></div>`
     + lines
     + `<div class="row"><span><b>মোট</b></span><b>${tk(tot)}</b></div>`
@@ -4953,10 +4955,17 @@ async function ordConfirm(k) {
   if (!ecAccess()) return;
   const it = ordItems(k);
   if (!it.length || it.some(o => o.st !== 'pending')) { alert('অর্ডারের অবস্থা বদলে গেছে। পাতা আবার খুলুন।'); return; }
-  for (const o of it) {
-    const pr = await FB.get('products/' + o.pid);
-    if (!pr.exists || !(+pr.data.qty > 0)) { alert('স্টক নেই: ' + o.pn + '। পুরো প্যাকেজ কনফার্ম হয়নি। কাস্টমারের সঙ্গে কথা বলে প্রয়োজন হলে পুরো প্যাকেজ বাতিল করুন।'); return; }
+  /* স্টক: প্রতিটি পণ্যের জন্য অর্ডারের সংখ্যার সমান স্টক লাগবে; না হলে কনফার্ম হবে না, লাল লেখা দেখাবে */
+  const need = {};
+  it.forEach(o => { need[o.pid] = (need[o.pid] || 0) + 1; });
+  const short = [];
+  for (const pid of Object.keys(need)) {
+    const pr = await FB.get('products/' + pid);
+    const have = pr.exists ? Math.floor(+pr.data.qty || 0) : 0;
+    if (have < need[pid]) short.push((it.find(o => o.pid == pid) || {}).pn || pid);
   }
+  if (short.length) { ORD_STK = { k, names: short }; render(); return; }
+  ORD_STK = null;
   if (!confirm(`${it.length} টি পণ্যের পুরো ${it.length > 1 ? 'প্যাকেজ' : 'অর্ডার'} কনফার্ম করবেন?`)) return;
   const now = Date.now(), bn = (me && me.name) || '';
   let done = 0;
