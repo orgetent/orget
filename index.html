@@ -3052,7 +3052,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩০</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩১</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3430,7 +3430,7 @@ async function afPlace() {
 }
 function orderFlow(ids, fromCart) {
   if (!isC() || !me) return;
-  const items = ids.map(cartProd).filter(p => p && p.ec === true && (+p.qty || 0) > 0);
+  const items = ids.map(cartProd).filter(p => p && p.ec === true); /* স্টক শূন্য হলেও অর্ডার নেওয়া হবে; কনফার্মের সময় স্টক দেখা হবে */
   if (!items.length) { alert('পণ্যগুলো এখন অর্ডারের জন্য নেই।'); return; }
   const sub = items.reduce((a, p) => a + unitPrice(p), 0);
   const dl = Math.max(0, ...items.map(p => +p.dc || 0));
@@ -3470,7 +3470,7 @@ async function orderPlace(ids, addr, pin, fromCart, expect) {
   const fresh = [];
   for (const id of ids) {
     const cur = await FB.get('products/' + id);
-    if (!cur.exists || cur.data.ec !== true || !(+cur.data.qty > 0)) throw new Error('একটি পণ্য এখন অর্ডারের জন্য নেই। কার্ট আবার দেখুন।');
+    if (!cur.exists || cur.data.ec !== true) throw new Error('একটি পণ্য এখন অর্ডারের জন্য নেই। কার্ট আবার দেখুন।');
     fresh.push({ id, name: cur.data.name || '', sell: +cur.data.sell || 0, price: unitPrice(cur.data), dc: +cur.data.dc || 0 });
   }
   const dl = Math.max(0, ...fresh.map(f => f.dc));
@@ -5283,7 +5283,7 @@ function ppV() {
   if (p.ec !== true) return back + empty('পণ্যটি এখন হোম পেজে নেই।');
   const imgs = [1, 2, 3, 4, 5].map(n => picTag(p, n, '', p.name)).filter(Boolean);
   const bal = ECB ? (+ECB.b || 0) : 0, sell = +p.sell || 0, out = !(+p.qty > 0);
-  const act = `<button data-a="ecOrderWin" data-id="${esc(p.id)}" ${out ? 'disabled' : ''}>অর্ডার করুন</button><button class="g2" data-a="cartAdd" data-id="${esc(p.id)}">কার্টে যোগ করুন</button>`;
+  const act = `<button data-a="ecOrderWin" data-id="${esc(p.id)}">অর্ডার করুন</button><button class="g2" data-a="cartAdd" data-id="${esc(p.id)}">কার্টে যোগ করুন</button>`;
   return back
     + (imgs.length ? `<div class="ppsl">${imgs.join('')}</div>` : '<p class="mut">ছবি নেই</p>')
     + `<h2>${esc(p.name)}</h2><small class="mut">${esc(catName(p.cat))}${p.code ? ' · কোড ' + esc(p.code) : ''}</small>`
