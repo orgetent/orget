@@ -3024,7 +3024,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৩</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">২৪</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3208,6 +3208,7 @@ function afPdiagHtml() {
 async function afPlaceDiag(code) {
   const out = [];
   const pid = 'p_' + me.uid;
+  let bis = null;
   let r1 = false;
   try { await FB.batch([{ t: 'set', p: 'rulesprobe/' + pid, d: { v: 23 } }]); out.push({ n: '১. নতুন রুলস চালু (একক লেখা)', ok: true, t: 'ঠিক আছে' }); r1 = true; }
   catch (e) { out.push({ n: '১. নতুন রুলস চালু (একক লেখা)', ok: false, t: afEtx(e) }); }
@@ -3231,11 +3232,13 @@ async function afPlaceDiag(code) {
       if (sc.exists) {
         out.push({ n: '৭. ঘর খালি', ok: sc.data.by === '', t: sc.data.by === '' ? 'খালি' : 'নেওয়া হয়েছে' });
         const up = sc.data.up;
+        bis = { code, up, pos: sc.data.pos };
         const ud = await FB.get('tree/' + up).catch(e => { out.push({ n: '৮. আপলাইন ট্রি', ok: false, t: afEtx(e) }); return null; });
         if (ud) {
           out.push({ n: '৮. আপলাইন ট্রি আছে', ok: ud.exists, t: ud.exists ? 'আছে' : 'নেই' });
           if (ud.exists) {
             const a = ud.data.a;
+            bis.a = a;
             out.push({ n: '৯. আপলাইনের a তালিকা', ok: Array.isArray(a), t: Array.isArray(a) ? '[' + a.join(', ') + ']' : 'তালিকা নয় বা নেই' });
             const na = (Array.isArray(a) ? a : []).concat([up + '|' + sc.data.pos]);
             out.push({ n: '১০. নতুন a হবে', ok: true, t: '[' + na.join(', ') + ']' });
@@ -3245,13 +3248,29 @@ async function afPlaceDiag(code) {
       }
     }
   }
+  if (bis && bis.a !== undefined) out.push(...await afBisect(bis.code, bis.up, bis.pos, bis.a, mine && mine.exists ? mine.data : {}));
   const bad = out.filter(d => d.ok === false);
+  const bf = out.find(d => d.n && d.n.indexOf('শর্ত ') === 0 && d.ok === false);
   let v;
   if (!r1) v = 'মূল কারণ: নতুন রুলস ফায়ারবেসে চালু নেই। রুলস পেজ থেকে কপি করে Publish করুন।';
   else if (r2 === false) v = 'মূল কারণ: রুলস চালু আছে, কিন্তু ব্যাচ (getAfter) আটকাচ্ছে। ✗ লাইনের বার্তাটি লিখে পাঠান।';
+  else if (bf) v = 'মূল কারণ: ' + bf.n + ' ভাঙছে। ' + bf.t;
   else if (bad.length) v = 'মূল কারণ: নিচের ✗ লাইনের শর্তটি ভাঙছে।';
   else v = 'সব ধাপ ✓। তবু বসানো আটকালে কারণ ব্যাচের প্লেসমেন্ট শর্তে আছে, সেটি আর লাগাতে হবে।';
   out.push({ n: '', ok: null, t: v });
+  return out;
+}
+/* প্লেসমেন্টের আসল শর্তগুলো আলাদা করে পরীক্ষা: প্রতিটি শর্ত একটি pp_ ডকুমেন্টে; কোনটি ✗ হয় সেটি দেখায় */
+async function afBisect(code, up, pos, a, mine) {
+  const names = ['আপলাইন খালি', 'রেফার সেট', 'আগের কোড খালি', 'id মেলে', 'ফিল্ড তালিকায়', 'নাম ≤৮০', 'রেফার বদলায়নি', 'কোড স্ট্রিং', 'নিজের আপলাইন নয়', 'ঘর L/M/R', 'আপলাইন মালিক বা বসা', 'a = আপলাইন.a + [আপলাইন|ঘর]'];
+  const out = [];
+  const na = (Array.isArray(a) ? a : []).concat([up + '|' + pos]);
+  const base = { id: me.cid, rf: mine.rf || '', up, pos, a: na, at: FB.stamp(), nm: afNm(), pc: code };
+  for (let k = 1; k <= 12; k++) {
+    const n = 'শর্ত ' + k + ' (' + names[k - 1] + ')';
+    try { await FB.batch([{ t: 'set', p: 'pp/' + me.uid + '_' + k, d: Object.assign({}, base, { t: k }) }]); out.push({ n, ok: true, t: 'ঠিক' }); }
+    catch (e) { out.push({ n, ok: false, t: afEtx(e) }); }
+  }
   return out;
 }
 async function afPlaceTest() {
