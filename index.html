@@ -3074,7 +3074,7 @@ function afFundsV() {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৬</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৭</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -5157,7 +5157,7 @@ async function ordConfirm(k) {
       } else FB.update('products/' + o.pid, { ls: now }).catch(() => { });
     } catch (e) {
       let rep = ''; try { rep = await ordDiagText(o, [{ t: 'update', p: 'products/' + o.pid }, { t: 'update', p: 'orders/' + o.id }].concat(chOps)); } catch (x) { rep = 'ডায়াগনসিস ব্যর্থ: ' + (x.code || x.message); }
-      alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code) + '\n\n' + rep); return;
+      crDlg('কনফার্ম হয়নি', `<p class="bad">${esc(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code))}</p><pre style="white-space:pre-wrap;max-height:55vh;overflow:auto;font-size:12px;user-select:text;-webkit-user-select:text;padding:8px;border-radius:8px;background:rgba(127,127,127,.12)">${esc(rep)}</pre>`, 'ঠিক আছে', async () => { }, ''); return;
     }
   }
   alert('কনফার্ম হয়েছে' + (notes.length ? '\n' + notes.join('\n') : ''));
