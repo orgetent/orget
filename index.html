@@ -3024,7 +3024,7 @@ async function afLook(tid, v) {
   try { const rid = await afResolveUid(id); const d = rid ? await FB.get('tree/' + rid) : { exists: false }; el.textContent = d.exists ? 'নাম: ' + (d.data.nm || '—') : 'এই আইডি পাওয়া যায়নি'; }
   catch (e) { el.textContent = ''; }
 }
-const AF_TABS = [['refer', 'রেফার ইনকাম'], ['gen', 'জেনারেশন ইনকাম'], ['cashback', 'ক্যাশব্যাক ইনকাম'], ['royalty', 'রয়্যালটি ইনকাম']];
+const AF_TABS = [['refer', 'রেফার ইনকাম'], ['gen', 'জেনারেশন ইনকাম'], ['cashback', 'ক্যাশব্যাক ইনকাম'], ['royalty', 'রয়্যালটি ইনকাম'], ['bal', 'ব্যালেন্স']];
 const fmtP = p => '৳' + ((+p || 0) / 100).toLocaleString('bn-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function afKindTab(k) {
   if (k === 'refer' || k === 'refer_missing_to_master') return 'refer';
@@ -3037,13 +3037,56 @@ function afKindLabel(k) {
   if (m) return 'জেনারেশন ' + m[1] + (m[2] ? ' (ফাঁকা, মাস্টারে)' : '');
   return { refer: 'রেফার', refer_missing_to_master: 'রেফার (রেফারকারী নেই, মাস্টারে)', cashback: 'ক্যাশব্যাক', royalty: 'রয়্যালটি' }[k] || k;
 }
+/* ---------- অ্যাফিলিয়েট ব্যালেন্স ট্যাব (পয়সাসহ জমা; মূল কেডিটে শুধু পূর্ণ টাকা) ---------- */
+let AFB = { st: 'idle' };
+async function affBalLoad() {
+  AFB = { st: 'loading' }; if (AF.tab === 'bal') render();
+  try {
+    const acc = crAcc();
+    const [b, docs] = await Promise.all([FB.get('affbal/' + acc), FB.getDocs('ctx', [['t', '==', acc]])]);
+    const hist = docs.filter(t => t.k === 'afb' || t.k === 'afmv').sort((x, y) => crMs(y.at) - crMs(x.at)).slice(0, 100);
+    AFB = { st: 'ready', p: b.exists ? (+b.data.p || 0) : 0, hist };
+  } catch (e) { AFB = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
+  if (AF.tab === 'bal') render();
+}
+function afBalHtml() {
+  if (AFB.st === 'idle') { affBalLoad(); return '<p class="mut">লোড হচ্ছে…</p>'; }
+  if (AFB.st === 'loading') return '<p class="mut">লোড হচ্ছে…</p>';
+  if (AFB.st === 'err') return empty('লোড করা যায়নি: ' + esc(AFB.msg));
+  const p = AFB.p || 0, whole = Math.floor(p / 100);
+  const hist = AFB.hist.map(t => t.k === 'afb'
+    ? `<div class="it"><div>অ্যাফিলিয়েট কমিশন<br><small>অর্ডার ${esc(t.ref || '')}</small></div><div>${fmtP(t.a)}</div></div>`
+    : `<div class="it"><div>মূল কেডিটে নেওয়া<br><small>${esc(ecTm(crMs(t.at)))}</small></div><div>${tk(t.a)}</div></div>`).join('');
+  return `<h2>অ্যাফিলিয়েট ব্যালেন্স</h2>`
+    + `<div class="k" style="margin:8px 0"><b>${fmtP(p)}</b>জমা আছে (পয়সাসহ)</div>`
+    + `<p class="mut">মূল কেডিটে শুধু পূর্ণ টাকা যাবে। বাকি পয়সা ব্যালেন্সেই থাকবে।</p>`
+    + `<div class="bar"><button data-a="affMove"${whole < 1 ? ' disabled' : ''}>মূল কেডিটে নিন</button></div>`
+    + `<h2>ইতিহাস</h2>${hist || empty('এখনো কোনো লেনদেন নেই।')}`;
+}
+function affMoveForm() {
+  if (AFB.st !== 'ready') return;
+  const whole = Math.floor((AFB.p || 0) / 100);
+  if (whole < 1) return;
+  crDlg('মূল কেডিটে নিন', F('amt', 'পরিমাণ (৳)', 'number', '', `required min="1" max="${whole}" step="1"`), 'পরবর্তী', async (v, setMsg) => {
+    const amt = Math.floor(Number(v.amt));
+    if (!(amt >= 1)) { setMsg('পরিমাণ দিন।'); return false; }
+    if (amt > whole) { setMsg('ব্যালেন্সে এত পূর্ণ টাকা নেই।'); return false; }
+    crPinAsk(`অ্যাফিলিয়েট ব্যালেন্স থেকে ${tk(amt)} আপনার মূল কেডিটে নিচ্ছেন। পিন দিয়ে কনফার্ম করুন।`, async pin => {
+      const res = await crCall('affMoveToMain', { amount: amt, pin });
+      crReceiptDlg('মূল কেডিটে যোগ হয়েছে ✓', [['পরিমাণ', tk(amt)], ['সময়', crNowBn()], ['TRX ID', res.id]]);
+      await affBalLoad();
+    }, '');
+    return false;
+  });
+}
 function afIncomeHtml() {
+  const tab = AF.tab || 'refer';
+  const tabs = AF_TABS.map(([k, t]) => `<button class="${k === tab ? '' : 'g2'}" data-a="afTab" data-id="${k}">${t}</button>`).join(' ');
+  if (tab === 'bal') return `<div class="bar" style="flex-wrap:wrap">${tabs}</div>` + afBalHtml();
   const rows = (AF.inc || []).slice().sort((a, b) => crMs(b.at) - crMs(a.at));
   const total = rows.reduce((a, r) => a + (+r.amt || 0), 0);
-  const tab = AF.tab || 'refer';
   const list = rows.filter(r => afKindTab(r.kind) === tab);
   const subTot = list.reduce((a, r) => a + (+r.amt || 0), 0);
-  const tabs = AF_TABS.map(([k, t]) => `<button class="${k === tab ? '' : 'g2'}" data-a="afTab" data-id="${k}">${t}</button>`).join(' ');
   const hist = list.map(r => `<div class="it"><div>${esc(afKindLabel(r.kind))}<br><small>অর্ডার ${esc(r.oid)} · ক্রেতা ${esc(r.buyer)}</small></div><div>${fmtP(r.amt)}</div></div>`).join('');
   return `<h2>মোট আয়: ${fmtP(total)}</h2><div class="bar" style="flex-wrap:wrap">${tabs}</div><p class="mut">এই ট্যাবের মোট: ${fmtP(subTot)}</p>`
     + (hist || empty('এখনো এই ধরনের আয় নেই।'));
@@ -3068,9 +3111,10 @@ async function fundCalc() {
   });
   mv.forEach(t => { if (t.fund && P[t.fund] !== undefined) P[t.fund] -= (+t.a || 0) * 100; });
   const ordBal = pool.exists ? (+pool.data.b || 0) : 0;
+  const ordPa = pool.exists ? (+pool.data.pa || 0) : 0;
   const named = FUND_KEYS.reduce((a, [k]) => a + P[k], 0);
   const funds = {}; FUND_KEYS.forEach(([k]) => { funds[k] = Math.floor(Math.max(0, P[k]) / 100); });
-  return { ordBal, funds, remP: ordBal * 100 - named, n: afs.length };
+  return { ordBal, funds, remP: ordBal * 100 + ordPa - named, n: afs.length };
 }
 async function afFundsLoad() {
   try { AFF = Object.assign({ st: 'ready' }, await fundCalc()); }
@@ -3111,7 +3155,7 @@ function fundMoveForm(k) {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৬</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৭</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -5062,20 +5106,26 @@ async function afChainOps(od, oid, bn) {
     ins.push({ t: 'set', p: 'afin/' + oid + '_' + idx, d: { id: oid + '_' + idx, oid, idx, to: it.to, kind: it.kind, amt: it.amt, buyer: od.cid, at: FB.stamp() } });
     sums[it.to] = (sums[it.to] || 0) + (+it.amt || 0);
   });
-  // মূল ক্রেডিটে জমা (পয়সায় পুরোটা): ব্যালেন্স = b (টাকা) + pa (পয়সা ০–৯৯); প্রাপক প্রতি একবার লেখা হবে
-  // মূল ক্রেডিটে জমা: পূর্ণ টাকায় (পয়সার অংশ কোম্পানিতে থাকবে); প্রাপক প্রতি একবার লেখা হবে; অর্ডার কেডিট পুল থেকে কাটা হবে
-  const ledger = [], pool = { tk: 0 };
+  // অ্যাফিলিয়েট কমিশন (পয়সাসহ): প্রতিটি প্রাপকের অ্যাফিলিয়েট ব্যালেন্সে জমা; মূল কেডিটে নয়
+  const ledger = [];
+  let poolP = 0;
   for (const to of Object.keys(sums)) {
-    const tk = Math.floor(sums[to] / 100); if (tk <= 0) continue;
-    const id = 'A' + oid + '_' + to;
-    pool.tk += tk;
-    ledger.push({ t: 'set', p: 'ctx/' + id, d: { id, k: 'afc', f: 'ordpool', t: 'c_' + to, fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট কমিশন', tn: '', a: tk, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
-    ledger.push({ t: 'update', p: 'creds/c_' + to, d: { b: FB.incr(tk), lt: id } });
+    const amtP = sums[to]; if (!(amtP > 0)) continue;
+    const acc = 'c_' + to, id = 'B' + oid + '_' + to;
+    poolP += amtP;
+    ledger.push({ t: 'set', p: 'ctx/' + id, d: { id, k: 'afb', f: 'ordpool', t: acc, fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট কমিশন', tn: '', a: amtP, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
+    const ab = await FB.get('affbal/' + acc);
+    if (ab.exists) ledger.push({ t: 'update', p: 'affbal/' + acc, d: { p: FB.incr(amtP), lt: id } });
+    else ledger.push({ t: 'set', p: 'affbal/' + acc, d: { p: amtP, nm: '', lt: id } });
   }
-  if (pool.tk > 0) {
-    const pid = 'A' + oid + '_pool';
-    ledger.push({ t: 'set', p: 'ctx/' + pid, d: { id: pid, k: 'afo', f: 'ordpool', t: 'afpay', fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট বণ্টন', tn: '', a: pool.tk, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
-    ledger.push({ t: 'update', p: 'creds/ordpool', d: { b: FB.incr(-pool.tk), lt: pid } });
+  if (poolP > 0) {
+    const pl = await FB.get('creds/ordpool');
+    if (!pl.exists) throw new Error('অর্ডার কেডিট চালু নেই।');
+    const tot = (+pl.data.b || 0) * 100 + (+pl.data.pa || 0) - poolP;
+    if (tot < 0) throw new Error('অর্ডার কেডিটে ব্যালেন্স যথেষ্ট নেই।');
+    const pid = 'P' + oid;
+    ledger.push({ t: 'set', p: 'ctx/' + pid, d: { id: pid, k: 'afp', f: 'ordpool', t: 'afpay', fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট বণ্টন', tn: '', a: poolP, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
+    ledger.push({ t: 'update', p: 'creds/ordpool', d: { b: Math.floor(tot / 100), pa: tot % 100, lt: pid } });
   }
   return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...(masterNew ? [{ t: 'set', p: 'creds/c_' + AF_MASTER, d: { b: 0, lid: '', nm: 'মাস্টার আইডি', t: 'master', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp(), ta: false } }] : []), ...ins, ...ledger], note: '' };
 }
@@ -5449,6 +5499,22 @@ const crDirect = {
       { t: 'update', p: 'creds/' + to.acc, d: { b: FB.incr(amount), lt: id } }
     ]);
     return { id, toLid: to.lid, toName: to.nm || '', amount, ref: ref || '' };
+  },
+  async affMoveToMain({ amount, pin }) {
+    const acc = crAcc();
+    if (!(amount >= 1) || amount !== Math.floor(amount)) throw new Error('পূর্ণ টাকার পরিমাণ দিন।');
+    const p = await crVerifyPin(pin);
+    const ab = await FB.get('affbal/' + acc);
+    if (!ab.exists || (+ab.data.p || 0) < amount * 100) throw new Error('অ্যাফিলিয়েট ব্যালেন্স যথেষ্ট নেই।');
+    const sd = await FB.get('creds/' + acc);
+    if (!sd.exists) throw new Error('আপনার ক্রেডিট হিসাব চালু নেই।');
+    const id = crNewTrx();
+    await FB.batch([
+      { t: 'set', p: 'ctx/' + id, d: { id, k: 'afmv', f: acc, t: acc, fl: sd.data.lid || '', tl: sd.data.lid || '', fn: 'অ্যাফিলিয়েট ব্যালেন্স', tn: sd.data.nm || '', a: amount, ref: '', by: me.uid, at: FB.stamp(), ph: p.h } },
+      { t: 'update', p: 'affbal/' + acc, d: { p: FB.incr(-amount * 100), lt: id } },
+      { t: 'update', p: 'creds/' + acc, d: { b: FB.incr(amount), lt: id } }
+    ]);
+    return { id, amount };
   },
   async creditActivate({ pin }) {
     const acc = crAcc();
@@ -5895,7 +5961,8 @@ const A = {
   rsBack: () => { view = null; render(); scrollTo(0, 0); },
   rsMaster: () => rsMaster(),
   rsAll: () => rsAll(),
-  afTab: id => { AF.tab = id; render(); },
+  afTab: id => { AF.tab = id; if (id === 'bal') affBalLoad(); else render(); },
+  affMove: () => affMoveForm(),
   afFunds: async () => { if (!isA()) return; AFF = { st: 'loading' }; view = { t: 'affund' }; render(); scrollTo(0, 0); await afFundsLoad(); },
   fundMove: k => { if (isA()) fundMoveForm(k); },
   afFundsBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
