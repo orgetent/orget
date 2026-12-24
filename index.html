@@ -3048,16 +3048,33 @@ function afIncomeHtml() {
   return `<h2>মোট আয়: ${fmtP(total)}</h2><div class="bar" style="flex-wrap:wrap">${tabs}</div><p class="mut">এই ট্যাবের মোট: ${fmtP(subTot)}</p>`
     + (hist || empty('এখনো এই ধরনের আয় নেই।'));
 }
-const AF_FUNDS = ['কোম্পানি', 'রয়্যালটি', 'প্রোগ্রাম এরেঞ্জ', 'অন্যান্য'];
+const FUND_KEYS = [['কেনা দাম', 'কেনা দাম'], ['কোম্পানি', 'লাভ (কোম্পানির ভাগ)'], ['রয়্যালটি', 'রয়্যালটি'], ['প্রোগ্রাম এরেঞ্জ', 'প্রোগ্রাম এরেঞ্জ'], ['অন্যান্য', 'অন্যান্য (ফাঁক)']];
+const FUND_REST = 'অবশিষ্ট';
+const FUND_NAME = k => k === FUND_REST ? 'আগের অবশিষ্ট' : ((FUND_KEYS.find(x => x[0] === k) || [k, k])[1]);
 let AFF = { st: 'idle' };
 function afFundsBtn() { return isA() ? '<h2>চেইন ফান্ড</h2><div class="bar"><button data-a="afFunds">চেইন ফান্ড দেখুন</button></div>' : ''; }
+/* চেইন ফান্ড হিসাব (পয়সায়): কেনা দাম = afled.cost; খাতগুলো = afled-এর কোম্পানির ভাগ (fund অনুযায়ী);
+   নেওয়া = ctx 'ordm' লেনদেন (fund সহ)। অবশিষ্ট = অর্ডার কেডিট পুল − সব ফান্ড (আগের টাকা)। */
+async function fundCalc() {
+  const [pool, afs, mv] = await Promise.all([FB.get('creds/ordpool'), FB.getDocs('afled', []), FB.getDocs('ctx', [['k', '==', 'ordm']])]);
+  const P = {}; FUND_KEYS.forEach(([k]) => { P[k] = 0; });
+  afs.forEach(d => {
+    P['কেনা দাম'] += (+d.cost || 0) * 100;
+    (d.items || []).forEach(it => {
+      if (it.to !== 'COMPANY') return;
+      const f = P[it.fund] !== undefined ? it.fund : 'অন্যান্য';
+      P[f] += (+it.amt || 0);
+    });
+  });
+  mv.forEach(t => { if (t.fund && P[t.fund] !== undefined) P[t.fund] -= (+t.a || 0) * 100; });
+  const ordBal = pool.exists ? (+pool.data.b || 0) : 0;
+  const named = FUND_KEYS.reduce((a, [k]) => a + P[k], 0);
+  const funds = {}; FUND_KEYS.forEach(([k]) => { funds[k] = Math.floor(Math.max(0, P[k]) / 100); });
+  return { ordBal, funds, remP: ordBal * 100 - named, n: afs.length };
+}
 async function afFundsLoad() {
-  try {
-    const docs = await FB.getDocs('afled', []);
-    const sums = {}; let n = 0;
-    docs.forEach(d => { n++; (d.items || []).forEach(it => { if (it.to === 'COMPANY') { const f = it.fund || 'অন্যান্য'; sums[f] = (sums[f] || 0) + (+it.amt || 0); } }); });
-    AFF = { st: 'ready', sums, n };
-  } catch (e) { AFF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
+  try { AFF = Object.assign({ st: 'ready' }, await fundCalc()); }
+  catch (e) { AFF = { st: 'err', msg: (e && e.message) || 'আবার চেষ্টা করুন' }; }
   if (view && view.t === 'affund') render();
 }
 function afFundsV() {
@@ -3065,16 +3082,36 @@ function afFundsV() {
   if (!isA()) return back + empty('শুধু মালিক এই পাতা দেখতে পারবেন।');
   if (AFF.st === 'loading' || AFF.st === 'idle') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AFF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AFF.msg));
-  const keys = [...AF_FUNDS, ...Object.keys(AFF.sums).filter(k => !AF_FUNDS.includes(k))];
-  const total = keys.reduce((a, k) => a + (AFF.sums[k] || 0), 0);
-  return back + `<h2>চেইন ফান্ড</h2><p class="mut">কোম্পানির ভাগের প্রতিটি খাত আলাদা ফান্ডে থাকে। অর্ডার: ${bnN(AFF.n)}টি</p>`
-    + keys.map(k => `<div class="it"><div>${esc(k)}</div><div>${fmtP(AFF.sums[k] || 0)}</div></div>`).join('')
-    + `<div class="it"><div><b>মোট</b></div><div><b>${fmtP(total)}</b></div></div>`
-    + `<p class="mut">রয়্যালটি ব্যালেন্স ও প্রমোশন পরের ধাপে।</p>`;
+  const row = (k, bal) => `<div class="it"><div>${esc(FUND_NAME(k))}</div><div><b>${tk(bal)}</b> <button${bal < 1 ? ' disabled' : ''} data-a="fundMove" data-id="${esc(k)}">নেওয়া</button></div></div>`;
+  const restP = AFF.remP, restTk = Math.max(0, Math.floor(restP / 100));
+  const sumFunds = FUND_KEYS.reduce((a, [k]) => a + (AFF.funds[k] || 0), 0);
+  return back + `<h2>চেইন ফান্ড</h2><p class="mut">প্রতিটি খাত আলাদা ফান্ড। নেওয়ার সময় পিন লাগবে; আংশিক বা পুরো টাকা নেওয়া যাবে। অর্ডার: ${bnN(AFF.n)}টি</p>`
+    + `<div class="k" style="margin:8px 0"><b>${tk(AFF.ordBal)}</b>অর্ডার কেডিট পুলে মোট টাকা</div>`
+    + FUND_KEYS.map(([k]) => row(k, AFF.funds[k] || 0)).join('')
+    + row(FUND_REST, restTk)
+    + (restP < 0 ? `<p class="bad">সতর্কতা: ফান্ডের হিসাব পুলের চেয়ে ${tk(Math.ceil(-restP / 100))} বেশি দেখাচ্ছে। আগের উত্তোলনের কারণে এমন হতে পারে; মালিককে যাচাই করতে হবে।</p>` : '')
+    + `<p class="mut">ফান্ড মোট: ${tk(sumFunds)}</p>`;
+}
+function fundMoveForm(k) {
+  if (!isA() || AFF.st !== 'ready') return;
+  const bal = k === FUND_REST ? Math.max(0, Math.floor(AFF.remP / 100)) : (AFF.funds[k] || 0);
+  if (bal < 1) return;
+  const name = FUND_NAME(k);
+  crDlg(name + ' থেকে নিন', `<p class="mut">এই ফান্ডে আছে: <b>${tk(bal)}</b></p>` + F('amt', 'পরিমাণ (৳)', 'number', '', `required min="1" max="${bal}" step="1"`), 'পরবর্তী', async (v, setMsg) => {
+    const amt = Math.floor(Number(v.amt));
+    if (!(amt >= 1)) { setMsg('পরিমাণ দিন।'); return false; }
+    if (amt > bal) { setMsg('এই ফান্ডে ব্যালেন্স যথেষ্ট নেই।'); return false; }
+    crPinAsk(`${esc(name)} থেকে ${tk(amt)} আপনার মূল কেডিটে নিচ্ছেন। পিন দিয়ে কনফার্ম করুন।`, async pin => {
+      const res = await crCall('creditOrdMove', { amount: amt, pin, fund: k });
+      crReceiptDlg('মূল কেডিটে যোগ হয়েছে ✓', [['ফান্ড', name], ['পরিমাণ', tk(amt)], ['সময়', crNowBn()], ['TRX ID', res.id]]);
+      await afFundsLoad();
+    }, '');
+    return false;
+  });
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৭</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৬</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -3452,35 +3489,16 @@ async function afPlace() {
 }
 let ORD_CTX = null;
 const STORE_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>';
-/* স্টোর আইকনের শাখা তালিকা: মূল শোরুম সবসময়, বাকিগুলো মালিকের সেটিংসে টিক দেওয়া শাখা */
-async function ordShopList() {
-  let on = [];
-  try { const cfg = await FB.getRoot('meta/ecshops'); if (cfg.exists && Array.isArray(cfg.data.list)) on = cfg.data.list.filter(x => x); } catch (e) { }
-  const out = [{ code: '', name: await shopName('') }];
-  for (const code of on) { if (code && !out.some(s => s.code === code)) out.push({ code, name: await shopName(code) }); }
-  return out;
-}
 /* আমার আপলাইন আছে কি না (tree-তে up) */
 async function ordMyUp() { try { const t = await FB.get('tree/' + me.cid); return t.exists && t.data.up ? String(t.data.up) : ''; } catch (e) { return ''; } }
-function ordStoreText(name, rc, usr) { return 'শাখা: ' + name + ' · ' + (rc === 'u' ? 'আপলাইন বুঝে নিবে, ইউজার আইডি: ' + usr : 'নিজে বুঝে নিন'); }
+function ordStoreText(rc, usr) { return 'স্টোর থেকে নেওয়া · ' + (rc === 'u' ? 'আপলাইন বুঝে নিবে, ইউজার আইডি: ' + usr : 'নিজে বুঝে নিন'); }
 function ordRcToggle(v) { const b = document.getElementById('rcuBox'); if (b) b.hidden = v !== 'u'; }
 function orderFlow(ids, fromCart) {
   if (!isC() || !me) return;
   ORD_CTX = { ids, fromCart };
   ordDlg(null, '');
 }
-/* স্টোর আইকন: শাখা বাছা বাধ্যতামূলক */
-async function ordStorePick() {
-  if (!ORD_CTX) return;
-  const list = await ordShopList();
-  crDlg('শাখা বাছুন', '<p class="mut">শাখা বাছা বাধ্যতামূলক।</p>' + list.map((s, i) => `<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="radio" name="sh" value="${esc(s.code)}" ${i === 0 ? 'checked' : ''} style="width:auto">${esc(s.name)}</label>`).join(''), 'ঠিক আছে', async (v) => {
-    const s = list.find(x => x.code === String(v.sh || ''));
-    if (!s) return false;
-    ordDlg({ code: s.code, name: s.name, rc: 's', rcId: '', rcUsr: '' }, '');
-    return false;
-  }, '');
-}
-/* sto = null হলে আগের ঠিকানা-পথ; sto থাকলে স্টোর-পথ (শাখা, নিজে/আপলাইন, ডেলিভারি চার্জ ০) */
+/* sto = null: আগের ঠিকানা-পথ (অপরিবর্তিত); sto আছে: স্টোর পথ (নিজে/আপলাইন, ডেলিভারি চার্জ ০) */
 async function ordDlg(sto, pre) {
   const { ids, fromCart } = ORD_CTX || {};
   if (!ids) return;
@@ -3496,8 +3514,8 @@ async function ordDlg(sto, pre) {
     + `<div class="row"><span><b>মোট</b></span><b>${tk(total)}</b></div>`
     + (save > 0 ? `<div class="row"><span>বাঁচবে</span><b class="ok">${tk(save)}</b></div>` : '');
   if (bal < total) { crDlg('অর্ডার', body + `<p class="bad">কেডিট যথেষ্ট নেই (আর ${tk(total - bal)} লাগবে)</p>`, 'ঠিক আছে', async () => { }, ''); return; }
-  const storeBtn = `<button type="button" class="g2" data-a="ordStorePick" title="শাখা থেকে অর্ডার" style="width:auto;float:right;padding:4px 8px;display:inline-flex;align-items:center">${STORE_ICO}</button>`;
   if (!sto) {
+    const storeBtn = `<button type="button" class="g2" data-a="ordStoreMode" title="স্টোর থেকে নেওয়া" style="width:auto;float:right;padding:4px 8px;display:inline-flex;align-items:center">${STORE_ICO}</button>`;
     const dA = addrVal(c.dAddr), hasDA = !!(c.dAddr && (typeof c.dAddr !== 'object' || BD_UPA[c.dAddr.d]));
     crDlg('অর্ডার নিশ্চিত করুন' + storeBtn, body + `<p class="mut">${hasDA ? 'সেভ করা ঠিকানা বসানো হয়েছে, চাইলে বদলাতে পারবেন।' : 'আগে ঠিকানা বসান।'}</p>` + addrFormHTML(dA), 'কনফার্ম', async (v, setMsg) => {
       const err = addrErr(v); if (err) { setMsg(err); return false; }
@@ -3510,15 +3528,14 @@ async function ordDlg(sto, pre) {
   }
   const up = await ordMyUp();
   const rcs = sto.rc === 'u' && up ? 'u' : 's';
-  const html = `<div class="row"><span>শাখা</span><span><b>${esc(sto.name)}</b> <button type="button" class="g2" data-a="ordStorePick" style="width:auto;padding:2px 8px;margin-left:6px">বদলান</button></span></div>`
-    + `<p class="mut" style="margin:12px 0 6px">ডেলিভারির ধরন</p>`
+  const html = `<p class="mut" style="margin:12px 0 6px">ডেলিভারির ধরন</p>`
     + `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="radio" name="rc" value="s" ${rcs === 's' ? 'checked' : ''} onchange="ordRcToggle(this.value)" style="width:auto">নিজে বুঝে নিন</label>`
     + `<label style="display:flex;gap:8px;align-items:center;margin:6px 0;${up ? '' : 'opacity:.5'}"><input type="radio" name="rc" value="u" ${rcs === 'u' ? 'checked' : ''} ${up ? '' : 'disabled'} onchange="ordRcToggle(this.value)" style="width:auto">আপলাইন বুঝে নিবে</label>`
     + (up
       ? `<div id="rcuBox" ${rcs === 'u' ? '' : 'hidden'}><label>ইউজার আইডি<input name="rcu" value="${esc(sto.rcUsr || '')}" autocomplete="off" placeholder="ইউজার আইডি"></label><p class="mut">যার আইডি দেবেন সে পণ্য বুঝে নেবে।</p></div>`
       : `<p class="mut">আপনার কোনো আপলাইন নেই, তাই এই অপশন বন্ধ।</p>`)
     + `<button type="button" class="g2" data-a="ordAddrMode" style="width:auto;margin-top:10px">ডেলিভারি ঠিকানায় অর্ডার</button>`;
-  crDlg('অর্ডার নিশ্চিত করুন' + storeBtn, body + html, 'কনফার্ম', async (v, setMsg) => {
+  crDlg('অর্ডার নিশ্চিত করুন', body + html, 'কনফার্ম', async (v, setMsg) => {
     const rc = v.rc === 'u' ? 'u' : 's';
     let rcId = '', rcUsr = '';
     if (rc === 'u') {
@@ -3528,9 +3545,9 @@ async function ordDlg(sto, pre) {
       if (!cid) { setMsg('এই ইউজার আইডি পাওয়া যায়নি।'); return false; }
       rcId = cid; rcUsr = raw;
     }
-    const addr = ordStoreText(sto.name, rc, rcUsr);
+    const addr = ordStoreText(rc, rcUsr);
     $('#dlg').close();
-    orderPinAsk(total, items.map(p => p.id), addr, fromCart, '', { code: sto.code, name: sto.name, rc, rcId, rcUsr });
+    orderPinAsk(total, items.map(p => p.id), addr, fromCart, '', { rc, rcId, rcUsr });
     return false;
   }, pre);
 }
@@ -3571,7 +3588,7 @@ async function orderPlace(ids, addr, pin, fromCart, expect, sto) {
   for (let i = 0; i < fresh.length; i++) {
     const f = fresh[i], oid = 'O' + crNewTrx(), d = i === bigIdx ? dl : 0, line = f.price + d, now = Date.now();
     const ops = [
-      { t: 'set', p: 'orders/' + oid, d: { id: oid, cid: me.cid, cn, cph, caddr: addr, pid: f.id, pn: f.name, pp: f.price, dl: d, no: poNo(i), ...(multi ? { grp: pkoNo } : {}), ...(sto ? { sh: sto.code, shn: sto.name, rc: sto.rc, rcu: sto.rcId, rcn: sto.rcUsr } : {}), st: 'pending', trk: [{ s: 'pending', at: now }], at: FB.stamp() } },
+      { t: 'set', p: 'orders/' + oid, d: { id: oid, cid: me.cid, cn, cph, caddr: addr, pid: f.id, pn: f.name, pp: f.price, dl: d, no: poNo(i), ...(multi ? { grp: pkoNo } : {}), ...(sto ? { rc: sto.rc, rcu: sto.rcId, rcn: sto.rcUsr } : {}), st: 'pending', trk: [{ s: 'pending', at: now }], at: FB.stamp() } },
       { t: 'set', p: 'ctx/' + oid, d: { id: oid, k: 'ord', f: acc, t: 'ordpool', fl: String(c.loan || ''), tl: 'ORD', fn: cn, tn: 'অর্ডার কেডিট', a: line, ref: oid, by: me.uid, at: FB.stamp(), ph: vp.h } },
       { t: 'update', p: 'creds/' + acc, d: { b: FB.incr(-line), lt: oid, pf: 0 } },
       { t: 'update', p: 'creds/ordpool', d: { b: FB.incr(line), lt: oid } }
@@ -3583,7 +3600,7 @@ async function orderPlace(ids, addr, pin, fromCart, expect, sto) {
     if (fromCart && window.CSEL) delete window.CSEL[f.id];
   }
   const saving = fresh.reduce((a, f) => a + (f.price < f.sell ? f.sell - f.price : 0), 0);
-  const rows = [['অবস্থা', 'সব ঠিক আছে']]; if (multi) rows.push(['প্যাকেজ নম্বর', pkoNo]); fresh.forEach((f, i) => rows.push([f.name, poNo(i)])); rows.push(['মোট কাটা হলো', tk(total)], ['ডেলিভারি', dl > 0 ? tk(dl) : 'ফ্রি']); if (sto) rows.push(['শাখা', sto.name], ['গ্রহণ', sto.rc === 'u' ? 'আপলাইন বুঝে নিবে' : 'নিজে বুঝে নিন']);
+  const rows = [['অবস্থা', 'সব ঠিক আছে']]; if (multi) rows.push(['প্যাকেজ নম্বর', pkoNo]); fresh.forEach((f, i) => rows.push([f.name, poNo(i)])); rows.push(['মোট কাটা হলো', tk(total)], ['ডেলিভারি', dl > 0 ? tk(dl) : 'ফ্রি']); if (sto) rows.push(['গ্রহণ', sto.rc === 'u' ? 'আপলাইন বুঝে নিবে' : 'নিজে বুঝে নিন']);
   if (fresh.length > 1 && saving > 0) rows.push(['এক সাথে ' + bnN(fresh.length) + 'টা অর্ডার এর জন্য বাঁচলো', tk(saving)]);
   return rows;
 }
@@ -5072,65 +5089,18 @@ async function ordBatchTrace(ops) {
     throw new Error(code + ' | ভূমিকা: ' + role + ' | ধাপ: ' + steps);
   }
 }
-async function ordSettings() {
-  if (!isA()) return;
-  let on = [];
-  try { const cfg = await FB.getRoot('meta/ecshops'); if (cfg.exists && Array.isArray(cfg.data.list)) on = cfg.data.list; } catch (e) { }
-  const rows = [];
-  for (const code of (await shopCodes()).filter(x => x)) rows.push({ code, name: await shopName(code) });
-  crDlg('অর্ডার সেটিংস', '<p class="mut">স্টোর আইকনের শাখা তালিকায় কোন কোন শাখা থাকবে টিক দিন। মূল শোরুম সবসময় থাকবে।</p>'
-    + '<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" checked disabled style="width:auto">মূল শোরুম</label>'
-    + rows.map(r => `<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" name="s_${esc(r.code)}" value="1" ${on.includes(r.code) ? 'checked' : ''} style="width:auto">${esc(r.name)}</label>`).join(''),
-    'সংরক্ষণ', async (v) => {
-      const list = rows.filter(r => v['s_' + r.code]).map(r => r.code);
-      await FB.batchAbs([{ t: 'set', p: 'meta/ecshops', d: { list } }]);
-      alert('সেটিংস সংরক্ষণ হয়েছে');
-    }, '');
-}
-/* ডায়াগনসিস: শুধু পড়া; কনফার্ম ব্যর্থ হলে কোন শর্ত মিলছে না তা দেখায় */
-async function ordDiagText(o, ops) {
-  const L = ['--- ডায়াগনসিস (শুধু পড়া, কিছু লেখা হয়নি) ---', 'ভূমিকা: ' + (me && me.role) + ' | uid: ' + (me && me.uid), 'অর্ডার: ' + o.id + ' | পণ্য: ' + o.pid + ' | শাখা: ' + (o.sh || 'মূল')];
-  const ex = async p => { try { return await FB.getRoot(p); } catch (e) { return { exists: false, err: e.code || e.message, data: {} }; } };
-  const tag = r => r.err ? ' (পড়া যায়নি: ' + r.err + ')' : '';
-  const o0 = await ex('orders/' + o.id);
-  L.push('orders: ' + (o0.exists ? 'আছে, st=' + o0.data.st + ', pp=' + o0.data.pp + ', cid=' + o0.data.cid : 'নেই') + tag(o0));
-  const pc = await ex('pcost/' + o.pid); L.push('pcost: ' + (pc.exists ? 'buy=' + pc.data.buy : 'নেই') + tag(pc));
-  const rt = await ex('afset/rates'); L.push('afset/rates: ' + (rt.exists ? 'আছে' : 'নেই') + tag(rt));
-  const pr = await ex('products/' + o.pid); L.push('products: ' + (pr.exists ? 'qty=' + pr.data.qty + ', ec=' + pr.data.ec : 'নেই') + tag(pr));
-  const mo = await ex('creds/c_' + AF_MASTER); L.push('creds/c_' + AF_MASTER + ': ' + (mo.exists ? 'আছে' : 'নেই'));
-  const op2 = await ex('creds/ordpool'); L.push('creds/ordpool: ' + (op2.exists ? 'b=' + op2.data.b : 'নেই'));
-  for (const op of ops) {
-    if (!op.p) continue;
-    const r = await ex(op.p);
-    if (op.t === 'set') L.push('SET ' + op.p + ': ' + (r.exists ? 'আগে থেকেই আছে (create ব্যর্থ)' : 'নতুন') + tag(r));
-    else L.push('UPDATE ' + op.p + ': ' + (r.exists ? 'আছে, b=' + (r.data.b !== undefined ? r.data.b : '-') + ', ta=' + (r.data.ta !== undefined ? r.data.ta : '-') : 'নেই (update ব্যর্থ)') + tag(r));
-  }
-  const af = ops.find(x => x.p && x.p.indexOf('afled/') === 0);
-  if (af) {
-    const d = af.d;
-    L.push('sale=' + d.sale + ' (পূর্ণ: ' + Number.isInteger(d.sale) + '), cost=' + d.cost + ' (পূর্ণ: ' + Number.isInteger(d.cost) + ')');
-    L.push('total=' + d.total + ', (sale-cost)*100=' + ((d.sale - d.cost) * 100) + ' → ' + (d.total === (d.sale - d.cost) * 100 ? 'মিলছে' : 'মিলছে না'));
-    L.push('items=' + (d.items || []).length + ', tos=' + JSON.stringify(d.tos || []));
-    (d.items || []).forEach((it, i) => L.push('  item[' + i + ']: to=' + it.to + ', amt=' + it.amt + ' (পূর্ণ: ' + Number.isInteger(it.amt) + '), kind=' + it.kind));
-  }
-  const pool = ops.find(x => x.p && /ctx\/A.*_pool$/.test(x.p));
-  if (pool && af) L.push('pool a=' + pool.d.a + ', a*100 <= total: ' + (pool.d.a * 100 <= af.d.total));
-  ops.filter(x => x.p && x.p.indexOf('ctx/') === 0 && x.t === 'set').forEach(x => L.push('ctx ' + x.p + ': k=' + x.d.k + ', t=' + x.d.t + ', a=' + x.d.a + ' (পূর্ণ: ' + Number.isInteger(x.d.a) + ')'));
-  return L.join('\n');
-}
 async function ordConfirm(k) {
   if (!ecAccess()) return;
   const it = ordItems(k);
   if (!it.length || it.some(o => o.st !== 'pending')) { alert('অর্ডারের অবস্থা বদলে গেছে। পাতা আবার খুলুন।'); return; }
   /* স্টক: প্রতিটি পণ্যের জন্য অর্ডারের সংখ্যার সমান স্টক লাগবে; না হলে কনফার্ম হবে না, লাল লেখা দেখাবে */
   const need = {};
-  it.forEach(o => { const key = (o.sh || '') + '|' + o.pid; need[key] = (need[key] || 0) + 1; });
+  it.forEach(o => { need[o.pid] = (need[o.pid] || 0) + 1; });
   const short = [];
-  for (const key of Object.keys(need)) {
-    const sh = key.slice(0, key.indexOf('|')), pid = key.slice(key.indexOf('|') + 1);
-    const pr = sh ? await FB.getRoot('shops/' + sh + '/products/' + pid) : await FB.get('products/' + pid);
+  for (const pid of Object.keys(need)) {
+    const pr = await FB.get('products/' + pid);
     const have = pr.exists ? Math.floor(+pr.data.qty || 0) : 0;
-    if (have < need[key]) { const o = it.find(x => x.pid == pid && (x.sh || '') == sh) || {}; short.push((o.pn || pid) + (sh ? ' (' + (o.shn || sh) + ')' : '')); }
+    if (have < need[pid]) short.push((it.find(o => o.pid == pid) || {}).pn || pid);
   }
   if (short.length) { ORD_STK = { k, names: short }; render(); return; }
   ORD_STK = null;
@@ -5139,26 +5109,17 @@ async function ordConfirm(k) {
   let done = 0;
   const notes = [];
   for (const o of it) {
-    let chOps = [];
     try {
       const ch = await afChainOps(o, o.id, bn);
-      chOps = ch.ops || [];
       if (ch.note) notes.push(ch.note);
       await ordBatchTrace([
-        ...(o.sh ? [] : [{ t: 'update', p: 'products/' + o.pid, d: { qty: FB.incr(-1) } }]),
+        { t: 'update', p: 'products/' + o.pid, d: { qty: FB.incr(-1) } },
         { t: 'update', p: 'orders/' + o.id, d: { st: 'confirmed', trk: (o.trk || []).concat({ s: 'confirmed', at: now, bn }), bn } },
         ...ch.ops
       ]);
       done++;
-      if (o.sh) {
-        try { await FB.batchAbs([{ t: 'update', p: 'shops/' + o.sh + '/products/' + o.pid, d: { qty: FB.incr(-1) } }]); }
-        catch (e) { alert('অর্ডার কনফার্ম হয়েছে, কিন্তু শাখার স্টক কমানো যায়নি: ' + (e.code || e.message)); return; }
-        FB.batchAbs([{ t: 'update', p: 'shops/' + o.sh + '/products/' + o.pid, d: { ls: now } }]).catch(() => { });
-      } else FB.update('products/' + o.pid, { ls: now }).catch(() => { });
-    } catch (e) {
-      let rep = ''; try { rep = await ordDiagText(o, [{ t: 'update', p: 'products/' + o.pid }, { t: 'update', p: 'orders/' + o.id }].concat(chOps)); } catch (x) { rep = 'ডায়াগনসিস ব্যর্থ: ' + (x.code || x.message); }
-      crDlg('কনফার্ম হয়নি', `<p class="bad">${esc(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code))}</p><pre style="white-space:pre-wrap;max-height:55vh;overflow:auto;font-size:12px;user-select:text;-webkit-user-select:text;padding:8px;border-radius:8px;background:rgba(127,127,127,.12)">${esc(rep)}</pre>`, 'ঠিক আছে', async () => { }, ''); return;
-    }
+      FB.update('products/' + o.pid, { ls: now }).catch(() => { });
+    } catch (e) { alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code)); return; }
   }
   alert('কনফার্ম হয়েছে' + (notes.length ? '\n' + notes.join('\n') : ''));
   ordAfter('confirmed');
@@ -5260,20 +5221,6 @@ async function opLoad() {
   } catch (e) { opSt = { st: 'ready', err: e.message || 'লোড হয়নি', items: [] }; }
   if (view && view.t == 'op') render();
 }
-function opMoveForm() {
-  const bal = opSt.bal || 0;
-  crDlg('মূল কেডিটে নিন', F('amt', 'পরিমাণ (৳)', 'number', '', `required min="1" max="${bal}" step="1"`), 'পরবর্তী', async (v, setMsg) => {
-    const amt = Math.floor(Number(v.amt));
-    if (!(amt >= 1)) { setMsg('পরিমাণ দিন।'); return false; }
-    if (amt > bal) { setMsg('অর্ডার কেডিটে ব্যালেন্স যথেষ্ট নেই।'); return false; }
-    crPinAsk(`অর্ডার কেডিট থেকে ${tk(amt)} আপনার মূল কেডিটে নিচ্ছেন। পিন দিয়ে কনফার্ম করুন।`, async pin => {
-      const res = await crCall('creditOrdMove', { amount: amt, pin });
-      crReceiptDlg('মূল কেডিটে যোগ হয়েছে ✓', [['পরিমাণ', tk(amt)], ['সময়', crNowBn()], ['TRX ID', res.id]]);
-      await opLoad();
-    }, '');
-    return false;
-  });
-}
 function opV() {
   const back = '<div class="bar"><button class="g2" data-a="opBack">← ক্রেডিট পেজে ফিরুন</button></div>';
   if (opSt.st !== 'ready') return back + '<h2>অর্ডার কেডিট</h2><p class="mut">লোড হচ্ছে…</p>';
@@ -5285,7 +5232,7 @@ function opV() {
   }).join('');
   return back + '<h2>অর্ডার কেডিট</h2><p class="mut">কাস্টমারের ই-কমার্স অর্ডারের পেমেন্ট এখানে জমা হয়। শুধু মালিক দেখেন ও মূল কেডিটে নিতে পারেন।</p>'
     + `<div class="k" style="margin:8px 0"><b>${tk(opSt.bal)}</b>বর্তমান ব্যালেন্স</div>`
-    + `<div class="bar"><button data-a="opMove"${opSt.bal < 1 ? ' disabled' : ''}>মালিকের মূল কেডিটে নিন</button></div>`
+    + `<div class="bar"><button data-a="afFunds">ফান্ড অনুযায়ী নিন</button></div>`
     + `<h2>ইতিহাস</h2>${rows || empty('এখনো কোনো লেনদেন নেই।')}`;
 }
 
@@ -5568,15 +5515,17 @@ const crDirect = {
     ]);
     return { id, amount };
   },
-  async creditOrdMove({ amount, pin }) {
+  async creditOrdMove({ amount, pin, fund }) {
     if (!isA()) throw new Error('শুধু মালিক এটা করতে পারবে।');
+    if (![...FUND_KEYS.map(x => x[0]), FUND_REST].includes(fund)) throw new Error('ফান্ড ঠিক নেই।');
     const p = await crVerifyPin(pin);
-    const pool = await FB.get('creds/ordpool');
-    if (!pool.exists) throw new Error('অর্ডার কেডিট চালু নেই।');
-    if ((+pool.data.b || 0) < amount) throw new Error('অর্ডার কেডিটে ব্যালেন্স যথেষ্ট নেই।');
+    const c = await fundCalc();
+    if (c.ordBal < amount) throw new Error('অর্ডার কেডিটে ব্যালেন্স যথেষ্ট নেই।');
+    const have = fund === FUND_REST ? Math.max(0, Math.floor(c.remP / 100)) : (c.funds[fund] || 0);
+    if (amount > have) throw new Error('এই ফান্ডে ব্যালেন্স যথেষ্ট নেই।');
     const id = crNewTrx();
     await FB.batch([
-      { t: 'set', p: 'ctx/' + id, d: { id, k: 'ordm', f: 'ordpool', t: 's_owner', fl: 'OR', tl: '0000', fn: 'অর্ডার কেডিট', tn: 'মালিক', a: amount, ref: '', by: me.uid, at: FB.stamp(), ph: p.h } },
+      { t: 'set', p: 'ctx/' + id, d: { id, k: 'ordm', f: 'ordpool', t: 's_owner', fl: 'OR', tl: '0000', fn: FUND_NAME(fund), tn: 'মালিক', a: amount, ref: '', by: me.uid, at: FB.stamp(), ph: p.h, fund } },
       { t: 'update', p: 'creds/ordpool', d: { b: FB.incr(-amount), lt: id } },
       { t: 'update', p: 'creds/s_owner', d: { b: FB.incr(amount), lt: id } }
     ]);
@@ -5935,7 +5884,6 @@ const A = {
   vpMove: () => { if (isA()) vpMoveForm(); },
   opOpen: () => { if (!isA() || !CR_ON()) return; view = { t: 'op' }; opSt = { st: 'loading' }; render(); scrollTo(0, 0); opLoad(); },
   opBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
-  opMove: () => { if (isA()) opMoveForm(); },
   ecS: () => { A.x(); if (!ecAccess()) return; ORD_T = 'pending'; ORD_N = {}; view = { t: 'ecS' }; render(); scrollTo(0, 0); },
   ecBack: () => { view = null; render(); scrollTo(0, 0); },
   ecT: id => { view = { t: 'ecT', id }; render(); scrollTo(0, 0); },
@@ -5949,6 +5897,7 @@ const A = {
   rsAll: () => rsAll(),
   afTab: id => { AF.tab = id; render(); },
   afFunds: async () => { if (!isA()) return; AFF = { st: 'loading' }; view = { t: 'affund' }; render(); scrollTo(0, 0); await afFundsLoad(); },
+  fundMove: k => { if (isA()) fundMoveForm(k); },
   afFundsBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
   afSetSave: () => afSetSave(),
   afBack: () => { view = null; render(); scrollTo(0, 0); },
@@ -5985,8 +5934,7 @@ const A = {
   ordPrint: k => ordPrintK(k),
   ordPdf: k => ordPdfK(k),
   ecOrderWin: id => orderFlow([id], false),
-  ordSet: () => ordSettings(),
-  ordStorePick: () => ordStorePick(),
+  ordStoreMode: () => ordDlg({ rc: 's', rcId: '', rcUsr: '' }, ''),
   ordAddrMode: () => ordDlg(null, ''),
   buyMore: id => { BUY_MORE[id] = !BUY_MORE[id]; render(); },
   ppBack: () => { view = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } render(); scrollTo(0, 0); },
@@ -6693,7 +6641,7 @@ const A = {
   menu: () => { const d = $('#dlg'); const it = (a, t, sm) => `<div class="it" data-a="${esc(a)}"><div>${t}${sm ? '<br><small>' + sm + '</small>' : ''}</div><div>›</div></div>`;
     d.innerHTML = `<h3>${esc(me.name)} <span class="tag">${RL[me.role]}</span></h3>`
       + (isC() ? it('mRef', 'রিফ্রেশ', 'নতুন কিস্তি ও খবর আনুন') + (CR_ON() ? it('crStmt', 'ক্রেডিট স্টেটমেন্ট') + it('custSet', 'সেটিংস') : '') : it('mRef', 'আপডেট', 'সার্ভার থেকে নতুন ডাটা আনুন'))
-      + (isA() ? it('ecS', '🛒 ই-কমার্স সেটিং', 'পণ্য অর্ডার ও অর্ডার গ্রহণের এক্সেস') : ECME ? it('ecS', '🛒 ই-কমার্স অর্ডার', 'অর্ডার গ্রহণ ও ডেলিভারি') : '') + (isA() ? it('ordSet', '🏬 অর্ডার সেটিংস', 'স্টোর আইকনে কোন শাখা দেখাবে') : '')
+      + (isA() ? it('ecS', '🛒 ই-কমার্স সেটিং', 'পণ্য অর্ডার ও অর্ডার গ্রহণের এক্সেস') : ECME ? it('ecS', '🛒 ই-কমার্স অর্ডার', 'অর্ডার গ্রহণ ও ডেলিভারি') : '')
       + (isA() ? it('afSet', 'অ্যাফিলিয়েট মার্কেটিং সেটিংস', 'চেইনের শতাংশ বসান (শুধু মালিক)') : '')
       + (isA() ? it('rsOpen', 'র‍্যান্ডম ইউজার সেটিংস', 'প্লেসমেন্ট স্লট তৈরি (শুধু মালিক)') : '')
       + (isA() ? it('accessPanel', '🔐 এক্সেস', 'ম্যানেজার ও অফিসার কোন কাজ করতে পারবেন') + it('mgSync', '🔁 কাঠামো মেলান', 'কাস্টমারের লগইন-তালিকায় ম্যানেজার ও অফিসার বসান (একবার চাপুন)') + it('areqPanel', 'অফিসারের আবেদন' + (AREQ.filter(x => x.st == 'p').length ? ' 🔴 ' + bnN(AREQ.filter(x => x.st == 'p').length) + 'টি নতুন' : ''), 'ম্যানেজারের পাঠানো নতুন অফিসারের আবেদন') + it('noticePanel', 'নোটিশ', 'কাস্টমারের লেনদেন পাতায় ছবি ও লেখা (৫টি পর্যন্ত)') + it('attQr', 'হাজিরা QR ও সময়', 'অফিসে টাঙানোর QR, অফিস শুরুর সময়') + it('staffPanel', 'স্টাফ ও লগইন', 'অফিসার ও ম্যানেজার যোগ, পাসওয়ার্ড বদল, অ্যাক্সেস বন্ধ') + it('transferPanel', 'কাস্টমার ট্রান্সফার', 'এক অফিসারের সব কাস্টমার আরেক অফিসারকে দিন') + it('bkPanel', 'ব্যাকআপ সিস্টেম', 'ডাটা সংরক্ষণ ও ফেরত বসানো') + it('fillNames', 'বিক্রির রেকর্ডে পণ্যের নাম বসান', 'পণ্য মোছার আগে একবার চালান') : '')
