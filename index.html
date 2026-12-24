@@ -3099,9 +3099,9 @@ function afFundsBtn() { return isA() ? '<h2>চেইন ফান্ড</h2><di
 /* চেইন ফান্ড হিসাব (পয়সায়): কেনা দাম = afled.cost; খাতগুলো = afled-এর কোম্পানির ভাগ (fund অনুযায়ী);
    নেওয়া = ctx 'ordm' লেনদেন (fund সহ)। অবশিষ্ট = অর্ডার কেডিট পুল − সব ফান্ড (আগের টাকা)। */
 async function fundCalc() {
-  const [pool, afs, mv] = await Promise.all([FB.get('creds/ordpool'), FB.getDocs('afled', []), FB.getDocs('ctx', [['k', '==', 'ordm']])]);
+  const [pool, afs, sts, mv] = await Promise.all([FB.get('creds/ordpool'), FB.getDocs('afled', []), FB.getDocs('settle', []), FB.getDocs('ctx', [['k', '==', 'ordm']])]);
   const P = {}; FUND_KEYS.forEach(([k]) => { P[k] = 0; });
-  afs.forEach(d => {
+  [...afs, ...sts].forEach(d => {
     P['কেনা দাম'] += (+d.cost || 0) * 100;
     (d.items || []).forEach(it => {
       if (it.to !== 'COMPANY') return;
@@ -3114,7 +3114,7 @@ async function fundCalc() {
   const ordPa = pool.exists ? (+pool.data.pa || 0) : 0;
   const named = FUND_KEYS.reduce((a, [k]) => a + P[k], 0);
   const funds = {}; FUND_KEYS.forEach(([k]) => { funds[k] = Math.floor(Math.max(0, P[k]) / 100); });
-  return { ordBal, funds, remP: ordBal * 100 + ordPa - named, n: afs.length };
+  return { ordBal, funds, remP: ordBal * 100 + ordPa - named, n: afs.length + sts.length };
 }
 async function afFundsLoad() {
   try { AFF = Object.assign({ st: 'ready' }, await fundCalc()); }
@@ -3155,7 +3155,7 @@ function fundMoveForm(k) {
 }
 function afV() {
   /* সংস্করণ চিহ্ন: প্রতিটি পরিবর্তনে ১, ২, ৩… বাড়বে। ঠিক হলে এই <small> লাইনটি সরানো হবে */
-  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৭</small></div>';
+  const back = '<div class="bar"><button class="g2" data-a="afBack">← ফিরে যান</button><small id="afv" class="mut">৩৮</small></div>';
   if (AF.st === 'idle') { afLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (AF.st === 'loading') return back + '<p class="mut">লোড হচ্ছে…</p>';
   if (AF.st === 'err') return back + empty('লোড করা যায়নি: ' + esc(AF.msg));
@@ -5066,7 +5066,7 @@ return { splitSale, totalsByRecipient, shareOf, BP, GENS };
 })();
 
 /* অর্ডার কনফার্মের ভাগ: কেনা দাম ব্রাউজারে পড়ে হিসাব হয়, স্ক্রিনে দেখানো হয় না।
-   রেকর্ড afled/<অর্ডার নম্বর> একই ব্যাচে লেখা হয়; রুলস একবারই লেখা অনুমোদন দেয়। */
+   রেকর্ড settle/<অর্ডার নম্বর> একই ব্যাচে লেখা হয়; রুলস একবারই লেখা অনুমোদন দেয়। */
 async function afChainOps(od, oid, bn) {
   if (!od || !od.pid || !od.cid) throw new Error('অর্ডারের তথ্য অসম্পূর্ণ।');
   const rs = await FB.get('afset/rates');
@@ -5099,35 +5099,34 @@ async function afChainOps(od, oid, bn) {
     if (!c2.exists) masterNew = true;
     items.push({ ...it, to });
   }
-  const tos = [...new Set(items.map(i => i.to).filter(t => t && t !== 'COMPANY'))];
-  const ins = [], sums = {};
+  // সেটেল নথি: এই অর্ডারের সব অ্যাফিলিয়েট হিসাব একটি জায়গায়। রুলস যাচাই করে, তাই বেশি লুকআপ লাগে না।
+  const ins = [], shares = {};
+  let userTotal = 0, companyTotal = 0;
   items.forEach((it, idx) => {
-    if (it.to === 'COMPANY') return;
+    const v = +it.amt || 0;
+    if (it.to === 'COMPANY') { companyTotal += v; return; }
     ins.push({ t: 'set', p: 'afin/' + oid + '_' + idx, d: { id: oid + '_' + idx, oid, idx, to: it.to, kind: it.kind, amt: it.amt, buyer: od.cid, at: FB.stamp() } });
-    sums[it.to] = (sums[it.to] || 0) + (+it.amt || 0);
+    if (v > 0) { shares['c_' + it.to] = (shares['c_' + it.to] || 0) + v; userTotal += v; }
   });
-  // অ্যাফিলিয়েট কমিশন (পয়সাসহ): প্রতিটি প্রাপকের অ্যাফিলিয়েট ব্যালেন্সে জমা; মূল কেডিটে নয়
-  const ledger = [];
-  let poolP = 0;
-  for (const to of Object.keys(sums)) {
-    const amtP = sums[to]; if (!(amtP > 0)) continue;
-    const acc = 'c_' + to, id = 'B' + oid + '_' + to;
-    poolP += amtP;
-    ledger.push({ t: 'set', p: 'ctx/' + id, d: { id, k: 'afb', f: 'ordpool', t: acc, fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট কমিশন', tn: '', a: amtP, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
-    const ab = await FB.get('affbal/' + acc);
-    if (ab.exists) ledger.push({ t: 'update', p: 'affbal/' + acc, d: { p: FB.incr(amtP), lt: id } });
-    else ledger.push({ t: 'set', p: 'affbal/' + acc, d: { p: amtP, nm: '', lt: id } });
-  }
-  if (poolP > 0) {
+  if (userTotal + companyTotal !== res.total) throw new Error('হিসাব মেলেনি, আবার চেষ্টা করুন।');
+  const ops = [{ t: 'set', p: 'settle/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, total: res.total, userTotal, companyTotal, shares, items, by: me.uid || '', bn: bn || '', at: FB.stamp() } }];
+  if (masterNew) ops.push({ t: 'set', p: 'creds/c_' + AF_MASTER, d: { b: 0, lid: '', nm: 'মাস্টার আইডি', t: 'master', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp(), ta: false } });
+  ops.push(...ins);
+  if (userTotal > 0) {
     const pl = await FB.get('creds/ordpool');
     if (!pl.exists) throw new Error('অর্ডার কেডিট চালু নেই।');
-    const tot = (+pl.data.b || 0) * 100 + (+pl.data.pa || 0) - poolP;
+    const tot = (+pl.data.b || 0) * 100 + (+pl.data.pa || 0) - userTotal;
     if (tot < 0) throw new Error('অর্ডার কেডিটে ব্যালেন্স যথেষ্ট নেই।');
-    const pid = 'P' + oid;
-    ledger.push({ t: 'set', p: 'ctx/' + pid, d: { id: pid, k: 'afp', f: 'ordpool', t: 'afpay', fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট বণ্টন', tn: '', a: poolP, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
-    ledger.push({ t: 'update', p: 'creds/ordpool', d: { b: Math.floor(tot / 100), pa: tot % 100, lt: pid } });
+    for (const acc of Object.keys(shares)) {
+      const amtP = shares[acc], id = 'B' + oid + '_' + acc.substring(2);
+      ops.push({ t: 'set', p: 'ctx/' + id, d: { id, k: 'afb', f: 'ordpool', t: acc, fl: 'ORD', tl: '', fn: 'অ্যাফিলিয়েট কমিশন', tn: '', a: amtP, ref: oid, by: me.uid || '', at: FB.stamp(), ph: '' } });
+      const ab = await FB.get('affbal/' + acc);
+      if (ab.exists) ops.push({ t: 'update', p: 'affbal/' + acc, d: { p: FB.incr(amtP), lt: oid } });
+      else ops.push({ t: 'set', p: 'affbal/' + acc, d: { p: amtP, nm: '', lt: oid } });
+    }
+    ops.push({ t: 'update', p: 'creds/ordpool', d: { b: Math.floor(tot / 100), pa: tot % 100, lt: oid } });
   }
-  return { ops: [{ t: 'set', p: 'afled/' + oid, d: { id: oid, buyer: od.cid, sale, cost: buy, rates: r, items, tos, total: res.total, by: me.uid || '', bn: bn || '', at: FB.stamp() } }, ...(masterNew ? [{ t: 'set', p: 'creds/c_' + AF_MASTER, d: { b: 0, lid: '', nm: 'মাস্টার আইডি', t: 'master', pf: 0, pl: false, ps: false, lt: '', opened: FB.stamp(), ta: false } }] : []), ...ins, ...ledger], note: '' };
+  return { ops, note: '' };
 }
 async function ordBatchTrace(ops) {
   try { await FB.batch(ops); } catch (e) {
