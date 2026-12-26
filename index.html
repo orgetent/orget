@@ -236,6 +236,7 @@ window.LOGO="logo.jpg";
     const FB = {
       tx: fn => S.runTransaction(db, t => fn({ get: async p => snap(await t.get(ref(p))), set: (p, d) => t.set(ref(p), prep(d)) })), stamp: () => ({ __ts: 1 }), incr: n => ({ __incr: n }), union: (...a) => ({ __union: a }), delf: () => ({ __del: 1 }),
       onAuth: cb => AU.onAuthStateChanged(auth, u => cb(u ? u.uid : null)),
+      idToken: () => auth.currentUser.getIdToken(),
       signIn: async (e, p) => (await AU.signInWithEmailAndPassword(auth, e, p)).user.uid,
       signUp: async (e, p) => (await AU.createUserWithEmailAndPassword(auth, e, p)).user.uid,
       signOut: async (term) => { await AU.signOut(auth); if (term === true) { try { await S.terminate(db); } catch (e) { } } },
@@ -4802,19 +4803,9 @@ async function ecAdv(arg) {
   const exp = { confirmed: 'pending', packed: 'confirmed', way: 'packed', delivered: 'way' };
   if (od.st !== exp[nx]) { alert('অর্ডারের অবস্থা বদলে গেছে। পাতা আবার খুলুন।'); return; }
   if (nx == 'confirmed') {
-    const pr = await FB.get('products/' + od.pid);
-    if (!pr.exists) { alert('পণ্যটি পাওয়া যায়নি। অর্ডার নিশ্চিত করা যাচ্ছে না।'); return; }
-    let ch;
-    try { ch = await afChainOps(od, oid, bn); } catch (e) { alert('হয়নি: ' + (e.message || e)); return; }
-    try {
-      await ordBatchTrace([
-        { t: 'update', p: 'products/' + od.pid, d: { qty: FB.incr(-1) } },
-        { t: 'update', p: 'orders/' + oid, d: { st: 'confirmed', trk, bn } },
-        ...ch.ops
-      ]);
-    } catch (e) { alert('হয়নি: ' + e.message); return; }
-    if (ch.note) flash(ch.note);
-    FB.update('products/' + od.pid, { ls: now }).catch(() => { });
+    /* কনফার্ম সার্ভারে (Cloudflare Worker): স্টক, কমিশন ও ডাবল-ক্লিক যাচাই সেখানে হয় */
+    try { const r = await orderApi('confirm', oid); if (r.note) flash(r.note); }
+    catch (e) { alert('হয়নি: ' + (e.message || e)); return; }
     return;
   }
   await FB.update('orders/' + oid, { st: nx, trk, bn });
@@ -4825,13 +4816,9 @@ async function ecCancel(oid) {
   const od = cur.data;
   if (od.st !== 'pending') { alert('শুধু অপেক্ষমাণ অর্ডার বাতিল করা যাবে।'); return; }
   if (!confirm(`"${od.pn}" অর্ডার বাতিল করে ${tk(od.pp)} কেডিট কাস্টমারকে ফেরত দেবেন?`)) return;
-  const now = Date.now(), rid = 'R' + oid, bn = (me && me.name) || '';
-  await FB.batch([
-    { t: 'update', p: 'orders/' + oid, d: { st: 'cancelled', trk: (od.trk || []).concat({ s: 'cancelled', at: now, bn }), bn } },
-    { t: 'set', p: 'ctx/' + rid, d: { id: rid, k: 'ordr', f: 'ordpool', t: 'c_' + od.cid, fl: 'ORD', tl: '', fn: 'অর্ডার কেডিট', tn: od.cn || '', a: (+od.pp || 0) + (+od.dl || 0), ref: oid, by: me.uid, at: FB.stamp(), ph: '' } },
-    { t: 'update', p: 'creds/ordpool', d: { b: FB.incr(-((+od.pp || 0) + (+od.dl || 0))), lt: rid } },
-    { t: 'update', p: 'creds/c_' + od.cid, d: { b: FB.incr((+od.pp || 0) + (+od.dl || 0)), lt: rid } }
-  ]);
+  /* বাতিল সার্ভারে (Cloudflare Worker): কেডিট ফেরত ও রেকর্ড সেখানে একসাথে লেখা হয় */
+  try { await orderApi('cancel', oid); }
+  catch (e) { alert('বাতিল হয়নি: ' + (e.message || e)); }
 }
 /* মালিক: অরগেট ই-কমার্স ক্যাটালগ (shopcat/main) — সব পণ্য, ক্রয়মূল্য/ফোন/ঠিকানা বাদ */
 let CATLAST = '', CATT = null;
@@ -5138,6 +5125,19 @@ async function ordBatchTrace(ops) {
     throw new Error(code + ' | ভূমিকা: ' + role + ' | ধাপ: ' + steps);
   }
 }
+/* অর্ডার কনফার্ম/বাতিল এখন Cloudflare Worker দিয়ে হয় (রুলসের বাইরে সার্ভার যাচাই) */
+const ORDER_API = 'https://orget-orders.rafayet-rifat.workers.dev';
+async function orderApi(action, oid) {
+  const tok = await FB.idToken();
+  const r = await fetch(ORDER_API + '/' + action, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok },
+    body: JSON.stringify({ oid }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('সার্ভার ত্রুটি ' + r.status));
+  return j;
+}
 async function ordConfirm(k) {
   if (!ecAccess()) return;
   const it = ordItems(k);
@@ -5159,15 +5159,9 @@ async function ordConfirm(k) {
   const notes = [];
   for (const o of it) {
     try {
-      const ch = await afChainOps(o, o.id, bn);
-      if (ch.note) notes.push(ch.note);
-      await ordBatchTrace([
-        { t: 'update', p: 'products/' + o.pid, d: { qty: FB.incr(-1) } },
-        { t: 'update', p: 'orders/' + o.id, d: { st: 'confirmed', trk: (o.trk || []).concat({ s: 'confirmed', at: now, bn }), bn } },
-        ...ch.ops
-      ]);
+      const r = await orderApi('confirm', o.id);
+      if (r.note) notes.push(r.note);
       done++;
-      FB.update('products/' + o.pid, { ls: now }).catch(() => { });
     } catch (e) { alert(done + ' টি কনফার্ম হয়েছে, বাকিগুলো হয়নি: ' + (e.message || e.code)); return; }
   }
   alert('কনফার্ম হয়েছে' + (notes.length ? '\n' + notes.join('\n') : ''));
@@ -5195,12 +5189,7 @@ async function ordCancel(k) {
   for (const o of it) {
     const amt = (+o.pp || 0) + (+o.dl || 0), rid = 'R' + o.id;
     try {
-      await FB.batch([
-        { t: 'update', p: 'orders/' + o.id, d: { st: 'cancelled', trk: (o.trk || []).concat({ s: 'cancelled', at: now, bn }), bn } },
-        { t: 'set', p: 'ctx/' + rid, d: { id: rid, k: 'ordr', f: 'ordpool', t: 'c_' + o.cid, fl: 'ORD', tl: '', fn: 'অর্ডার কেডিট', tn: o.cn || '', a: amt, ref: o.id, by: me.uid, at: FB.stamp(), ph: '' } },
-        { t: 'update', p: 'creds/ordpool', d: { b: FB.incr(-amt), lt: rid } },
-        { t: 'update', p: 'creds/c_' + o.cid, d: { b: FB.incr(amt), lt: rid } }
-      ]);
+      await orderApi('cancel', o.id);
       done++;
     } catch (e) { alert(done + ' টি বাতিল হয়েছে, বাকিগুলো হয়নি: ' + (e.code || e.message)); return; }
   }
