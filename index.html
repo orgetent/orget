@@ -2680,7 +2680,7 @@ async function copyProdTo(code, p, buy) {
   if ((await FB.getRoot(shopPath(code, 'products/' + p.id))).exists) return false;
   const others = await FB.getDocsAbs(shopPath(code, 'products'));
   const clash = !!p.code && others.some(x => String(x.code || '').toUpperCase() == String(p.code).toUpperCase());
-  const d = { id: p.id, name: p.name, cat: p.cat, sell: +p.sell || 0, desc: p.desc || '', fd: p.fd === true, qty: 0, bought: 0, code: clash ? '' : (p.code || '') };
+  const d = { id: p.id, name: p.name, cat: p.cat, sell: +p.sell || 0, desc: p.desc || '', secs: Array.isArray(p.secs) ? p.secs : [], fd: p.fd === true, qty: 0, bought: 0, code: clash ? '' : (p.code || '') };
   if (p.th) d.th = p.th;
   if (p.w) d.w = p.w;
   await FB.batchAbs([{ t: 'set', p: shopPath(code, 'products/' + p.id), d }, { t: 'set', p: shopPath(code, 'pcost/' + p.id), d: { buy: +buy || 0 } }]);
@@ -2693,7 +2693,7 @@ async function pushShared(p, scope) {
   const codes = (await shopCodes()).filter(c => c != curShop());
   for (const c of codes) {
     if (await copyProdTo(c, p, p.buy)) continue;
-    const d = { name: p.name, cat: p.cat, desc: p.desc || '', fd: p.fd === true };
+    const d = { name: p.name, cat: p.cat, desc: p.desc || '', secs: Array.isArray(p.secs) ? p.secs : [], fd: p.fd === true };
     if (p.th) d.th = p.th;
     if (p.w) d.w = p.w;
     if (scope == 'all') d.sell = +p.sell || 0;
@@ -3675,6 +3675,15 @@ function catPageV() {
   return back + `<h2>${esc(catName(k))}</h2>` + (L.length ? `<div class="pg">${L.map(pcard).join('')}</div>` : empty('এই ক্যাটাগরিতে এখনো পণ্য নেই।'));
 }
 const pcard = p => { if (isC() || guest) return custCard(p); const sd = pSold(p); return `<div class="pc" data-a="${isC() ? 'ppOpen' : 'openP'}" data-id="${esc(p.id)}"><div class="pim">${pImg(p, 'pci')}${fdBadge(p, 'pcb')}</div><div class="pn">${esc(p.name)}</div><div class="pp">${tk(p.sell)}</div>${p.code ? `<small class="mut">কোড ${esc(p.code)}</small>` : ''}<small class="ok">স্টকে ${bnN(p.qty)} পিস</small>${sd != null && sd > 0 ? `<small class="mut">${bnN(sd)} পিস বিক্রি হয়েছে</small>` : ''}${contactBtns(p)}${ordBtn(p)}</div>`; };
+/* পণ্যের বিবরণ: শিরোনাম + বিস্তারিত জোড়া (যত খুশি). desc = সব জোড়ার লেখা জুড়ে (পুরোনো কোড ও খোঁজার জন্য) */
+const secsOf = p => (Array.isArray(p.secs) && p.secs.length) ? p.secs : (p.desc ? [{ h: '', b: String(p.desc) }] : []);
+const secsText = L => L.map(x => (x.h ? x.h + '\n' : '') + x.b).join('\n\n');
+const secsHtml = p => secsOf(p).map(x => (x.h ? `<p style="margin:10px 0 2px"><b>${esc(x.h)}</b></p>` : '') + (x.b ? `<p style="white-space:pre-wrap;margin:0">${esc(x.b)}</p>` : '')).join('');
+const secRow = (h, b) => `<div class="secrow" style="border:1px solid var(--line);border-radius:10px;padding:8px;margin:8px 0"><label>শিরোনাম<input name="sh" value="${esc(h)}"></label><label>বিস্তারিত<textarea name="sb" rows="3">${esc(b)}</textarea></label><div class="bar" style="justify-content:flex-end;margin:4px 0"><button type="button" class="g2 secdel">× মুছুন</button></div></div>`;
+const secsFormHTML = p => `<div id="secs"><p class="mut" style="margin:8px 0 0">বিবরণ (ঐচ্ছিক)</p>${(secsOf(p).length ? secsOf(p) : [{ h: '', b: '' }]).map(x => secRow(x.h, x.b)).join('')}</div><div class="bar"><button type="button" class="g2 secadd">+ আরেকটি বিবরণ</button></div>`;
+const secsFromForm = () => [...document.querySelectorAll('#dlg .secrow')].map(r => ({ h: r.querySelector('[name=sh]').value.trim(), b: r.querySelector('[name=sb]').value.trim() })).filter(x => x.h || x.b);
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('#dlg .secadd, #dlg .secdel'); if (!t) return; if (t.classList.contains('secdel')) { const row = t.closest('.secrow'); if (row) row.remove(); return; } const w = document.getElementById('secs'); if (w) w.insertAdjacentHTML('beforeend', secRow('', '')); });
+
 /* কাস্টমার হোম: সব পণ্য, প্রতি পাতায় ৩×৪ = ১২টি, বিক্রি অনুযায়ী (বেশি আগে); শুধু সাজানো, কোনো ডাটা বদলায় না */
 const ECG = { list: [], n: 0 }, ECG_PG = 12;
 const ecgSold = p => +pSold(p) || 0;
@@ -3773,7 +3782,7 @@ const prodV = id => {
     + (sd != null && (staff || sd > 0) ? `<div class="k"><b>${bnN(sd)} পিস</b>বিক্রি হয়েছে</div>` : '')
     + (staff && p.bought != null ? `<div class="k"><b>${bnN(p.bought)} পিস</b>মোট কেনা হয়েছে</div>` : '')
     + (isA() ? `<div class="k"><b>${tk(p.buy || 0)}</b>ক্রয়মূল্য (প্রতি পিস)</div>` : '') + '</div>'
-    + '<h2>পণ্যের বিবরণ</h2>' + (p.desc ? `<p style="white-space:pre-wrap">${esc(p.desc)}</p>` : '<p class="mut">বিস্তারিত এখনো লেখা হয়নি।</p>')
+    + '<h2>পণ্যের বিবরণ</h2>' + (secsOf(p).length ? secsHtml(p) : '<p class="mut">বিস্তারিত এখনো লেখা হয়নি।</p>')
     + (staff ? wStaffSec(p) : '')
     + ((isA() || can('padd')) ? `<div class="bar"><button data-a="stock" data-id="${esc(p.id)}">সম্পাদনা (দাম, স্টক, কোড, বিবরণ)</button><button class="g2" data-a="setProductPhoto" data-id="${esc(p.id)}">ছবি (৫টি পর্যন্ত)</button></div>` : '')
     + (staff ? `<div class="bar"><button class="g2" data-a="allSales" data-id="${esc(p.id)}">সব শাখার বিক্রি ও স্টক</button>${mainOwnerCtx() ? `<button class="g2" data-a="xfer" data-id="${esc(p.id)}">অন্য শাখায় পাঠান</button>` : ''}</div>` : '')
@@ -5473,6 +5482,13 @@ function wStaffSec(p) {
   return h;
 }
 /* কাস্টমার: পণ্যের আলাদা পেজ */
+/* প্রোডাক্ট পাতা: একই ক্যাটাগরির অন্য পণ্য (খোলা পণ্যটি বাদ), সর্বোচ্চ ১০টি, বিক্রি অনুযায়ী */
+const simHtml = p => {
+  const L = (D.p || []).filter(x => x.id != p.id && x.cat == p.cat && x.cat != 'tl' && x.ec === true).sort(ecgCmp).slice(0, 10);
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 6px"><h2 style="margin:0">একই ক্যাটাগরির আরও পণ্য</h2><button class="g2" data-a="catAll" data-id="${esc(p.cat)}" style="width:auto;padding:4px 12px">সব দেখুন</button></div>`;
+  if (!L.length) return head + '<p class="mut">এই ক্যাটাগরিতে আর পণ্য নেই।</p>';
+  return head + `<div style="display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px">${L.map(x => `<div style="flex:0 0 46%;max-width:200px;scroll-snap-align:start">${pcard(x)}</div>`).join('')}</div>`;
+};
 function ppV() {
   const back = '<div class="bar"><button class="g2" data-a="ppBack">← ফিরে যান</button></div>';
   const p = (D.p || []).find(x => x.id == (view && view.id));
@@ -5485,11 +5501,18 @@ function ppV() {
     + (imgs.length ? `<div class="ppsl">${imgs.join('')}</div>` : '<p class="mut">ছবি নেই</p>')
     + `<h2>${esc(p.name)}</h2><small class="mut">${esc(catName(p.cat))}${p.code ? ' · কোড ' + esc(p.code) : ''}</small>`
     + `<div class="g"><div class="k">${hasOffer(p) ? `<b>${tk(p.offer)}</b>অফার মূল্য · বাঁচলো ${tk(sell - p.offer)}<br><s class="mut">${tk(sell)}</s>` : `<b>${tk(sell)}</b>দাম`}${fdBadge(p, 'fdp')}</div>${isC() ? `<div class="k"><b>${bnN(pSold(p) || 0)} পিস</b>বিক্রি হয়েছে</div>` : `<div class="k"><b class="${out ? 'bad' : 'ok'}">${out ? 'স্টক শেষ' : bnN(p.qty) + ' পিস'}</b>স্টক</div>`}</div>`
-    + (p.desc ? `<h2>বিবরণ</h2><p style="white-space:pre-wrap">${esc(p.desc)}</p>` : '')
-    + `<div class="bar" style="margin-top:12px">${act}<button class="g2" data-a="ppShare" data-id="${esc(p.id)}">লিংক কপি করুন</button></div>${contactBtns(p)}`;
+    + `<div class="bar" style="margin-top:12px">${act}<button class="g2" data-a="ppShare" data-id="${esc(p.id)}">শেয়ার</button></div>`
+    + (secsOf(p).length ? `<h2>বিবরণ</h2>${secsHtml(p)}` : '')
+    + simHtml(p)
+    + contactBtns(p);
 }
 async function ppShare(id) {
+  const p = (D.p || []).find(x => x.id == id);
   const url = location.href.split('#')[0] + '#p=' + encodeURIComponent(id);
+  if (navigator.share) {
+    try { await navigator.share({ title: p ? p.name : 'ORGET', text: p ? p.name + ' · ' + tk(unitPrice(p)) : '', url }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
   try { await navigator.clipboard.writeText(url); alert('লিংক কপি হয়েছে'); }
   catch (e) { prompt('এই লিংকটি কপি করুন', url); }
 }
@@ -6427,13 +6450,14 @@ const A = {
   }),
   setPin: id => { const c = D.c.find(x => x.id == id); form('কাস্টমারের লগইন পিন', `<p class="mut">ইউজার আইডি: <b>${esc(c.loan)}</b></p>` + F('pin', 'নতুন ৪ সংখ্যার পিন', 'tel', '', 'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"'), async r => { if (!/^\d{4}$/.test(r.pin)) { alert('পিন ঠিক ৪টি সংখ্যা হতে হবে'); return false; } await setPinFor(c, r.pin); alert('পিন সেট হয়েছে। কাস্টমার আইডি ' + c.loan + ' ও এই পিন দিয়ে ঢুকতে পারবে।'); }); },
   moveOne: id => { const c = D.c.find(x => x.id == id); form('অফিসার বদলান', `<p class="mut">${esc(dn(c))} — এখন: ${esc(offName(c.officerId))}</p>` + S('to', 'নতুন অফিসার', offOpts(c.officerId)), async r => { await transfer([id], r.to || ''); }); },
-  addP: () => (!isA() && !can('padd')) ? alert('এই কাজের অনুমতি মালিক দেননি') : form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl').map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি ও বিস্তারিত বিবরণ পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; wApply(p); D.p.push(p); save(); if (mainOwnerCtx()) propagateNew(p).catch(e => alert('অন্য শাখায় যোগ হয়নি: ' + (e.code || e.message))); view = { t: 'p', id: p.id }; render(); }),
+  addP: () => (!isA() && !can('padd')) ? alert('এই কাজের অনুমতি মালিক দেননি') : form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl').map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + secsFormHTML({}) + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; p.secs = secsFromForm(); p.desc = secsText(p.secs); wApply(p); D.p.push(p); save(); if (mainOwnerCtx()) propagateNew(p).catch(e => alert('অন্য শাখায় যোগ হয়নি: ' + (e.code || e.message))); view = { t: 'p', id: p.id }; render(); }),
   stock: id => { const p = D.p.find(x => x.id == id); if (!p) return; if (!isA() && !can('padd')) { alert('এই কাজের অনুমতি মালিক দেননি'); return; } const im = p.th || '';
-    form('পণ্য সম্পাদনা', '<div class="hero" style="margin:0 0 10px">' + (im ? `<img class="ph" style="width:80px;height:80px" src="${esc(im)}" alt="">` : '<div class="ph" style="width:80px;height:80px;display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:11px">ছবি নেই</div>') + `<div class="bar" style="justify-content:center"><button type="button" class="g2" data-a="setProductPhoto" data-id="${esc(id)}">${im ? 'ছবি বদলান' : 'ছবি যোগ করুন'}</button></div></div>` + F('name', 'নাম', 'text', p.name, 'required') + F('code', 'পণ্যের কোড', 'text', p.code || '') + S('cat', 'ধরন', Object.entries(allCats()).map(([k, v]) => `<option value="${esc(k)}" ${k == p.cat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', p.buy, 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', p.sell, 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', p.offer || '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', p.dc || '', '') + FDCK(p.fd === true) + F('qty', 'বর্তমান স্টক (পিস)', 'number', p.qty, 'required') + F('add', 'নতুন মাল এলো (পিস, ঐচ্ছিক) — স্টকের সাথে যোগ হবে', 'number', '', 'min="0"') + `<label>পণ্যের বিবরণ (ঐচ্ছিক)<textarea name="desc" rows="4">${esc(p.desc || '')}</textarea></label>` + wFormHTML(p) + (mainOwnerCtx() ? S('scope', 'দাম কোথায় বদলাবে', '<option value="all">সব শাখায় (বিক্রয় ও ক্রয় মূল্য)</option><option value="one">শুধু এই শাখায়</option>') : ''), r => {
+    form('পণ্য সম্পাদনা', '<div class="hero" style="margin:0 0 10px">' + (im ? `<img class="ph" style="width:80px;height:80px" src="${esc(im)}" alt="">` : '<div class="ph" style="width:80px;height:80px;display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:11px">ছবি নেই</div>') + `<div class="bar" style="justify-content:center"><button type="button" class="g2" data-a="setProductPhoto" data-id="${esc(id)}">${im ? 'ছবি বদলান' : 'ছবি যোগ করুন'}</button></div></div>` + F('name', 'নাম', 'text', p.name, 'required') + F('code', 'পণ্যের কোড', 'text', p.code || '') + S('cat', 'ধরন', Object.entries(allCats()).map(([k, v]) => `<option value="${esc(k)}" ${k == p.cat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', p.buy, 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', p.sell, 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', p.offer || '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', p.dc || '', '') + FDCK(p.fd === true) + F('qty', 'বর্তমান স্টক (পিস)', 'number', p.qty, 'required') + F('add', 'নতুন মাল এলো (পিস, ঐচ্ছিক) — স্টকের সাথে যোগ হবে', 'number', '', 'min="0"') + secsFormHTML(p) + wFormHTML(p) + (mainOwnerCtx() ? S('scope', 'দাম কোথায় বদলাবে', '<option value="all">সব শাখায় (বিক্রয় ও ক্রয় মূল্য)</option><option value="one">শুধু এই শাখায়</option>') : ''), r => {
+      const L = secsFromForm();
       const code = String(r.code || '').trim().toUpperCase();
       if (code && D.p.some(x => x.id != id && String(x.code || '').toUpperCase() == code)) { alert('এই কোড আরেকটি পণ্যে আছে, অন্য কোড দিন'); return false; }
       const old = Math.max(0, Math.round(+p.qty || 0)), nq = Math.max(0, Math.round(+r.qty || 0)) + Math.max(0, Math.round(+r.add || 0)), sold0 = pSold(p) != null ? pSold(p) : D.s.reduce((a, s) => a + itemsOf(s).filter(it => it.pid == id).reduce((x, it) => x + (+it.qty || 0), 0), 0), base = p.bought != null ? +p.bought : old + sold0;
-      Object.assign(p, { name: r.name, code: code || p.code || nextCode(), cat: r.cat, buy: isA() ? (+r.buy || 0) : (p.buy || 0), sell: +r.sell || 0, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: nq, bought: Math.max(0, base + (nq - old)), desc: String(r.desc || '').trim() }); wApply(p); save(); if (mainOwnerCtx()) pushShared(p, r.scope || 'one').catch(e => alert('অন্য শাখায় বদল হয়নি: ' + (e.code || e.message))); render(); }); },
+      Object.assign(p, { name: r.name, code: code || p.code || nextCode(), cat: r.cat, buy: isA() ? (+r.buy || 0) : (p.buy || 0), sell: +r.sell || 0, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: nq, bought: Math.max(0, base + (nq - old)), desc: secsText(L), secs: L }); wApply(p); save(); if (mainOwnerCtx()) pushShared(p, r.scope || 'one').catch(e => alert('অন্য শাখায় বদল হয়নি: ' + (e.code || e.message))); render(); }); },
   setProductPhoto: id => (!isA() && !can('padd')) ? alert('এই কাজের অনুমতি মালিক দেননি') : picMgr(id),
   picUp: arg => picUp(arg),
   picDel: arg => picDel(arg),
@@ -6556,7 +6580,7 @@ const A = {
   /* বিক্রির পাতা থেকে নতুন পণ্য: বিক্রির ফর্মের অবস্থা (কাস্টমার, ধরন, পণ্যের সারি) মনে রাখা হয়, নতুন পণ্যটি সারিতে যোগ হয় */
   addPSale: () => { if (!isA() && !can('padd')) { alert('এই কাজের অনুমতি মালিক দেননি'); return; }
     const f = $('#sf'); if (f) SDRAFT = A.saleDraftRead(f);
-    form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl').map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি ও বিস্তারিত বিবরণ পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; wApply(p); D.p.push(p); save(); if (SDRAFT) SDRAFT.rows.push({ kind: 'n', pid: p.id, qty: 1, price: '', pct: '' }); render(); }); },
+    form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl').map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + secsFormHTML({}) + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; p.secs = secsFromForm(); p.desc = secsText(p.secs); wApply(p); D.p.push(p); save(); if (SDRAFT) SDRAFT.rows.push({ kind: 'n', pid: p.id, qty: 1, price: '', pct: '' }); render(); }); },
   doSale: async f => { const cid = f.querySelector('[name=cid]').value;
     if (!cid) { alert('কাস্টমার বেছে নিন, অথবা নগদ ক্রেতা চাপুন'); return; }
     const walk = cid == 'walkin', typeSel = f.querySelector('[name=type]').value, cash = walk || typeSel != 'i';
