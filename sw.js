@@ -1,5 +1,16 @@
 /* ORGET সার্ভিস ওয়ার্কার: অ্যাপের পাতা ফোনে রাখে, যাতে নেট ছাড়াও অ্যাপ খোলে।
-   নেট থাকলে সবসময় সর্বশেষ পাতা আসে; নেট না থাকলে ফোনের কপি। ফায়ারবেসের ডাটা এখানে নেই (সেটা ফায়ারবেসের নিজের ক্যাশে)। */
+   নেট থাকলে সবসময় সর্বশেষ পাতা আসে; নেট না থাকলে ফোনের কপি। ফায়ারবেসের ডাটা এখানে নেই (সেটা ফায়ারবেসের নিজের ক্যাশে)।
+   পুশ নোটিফিকেশন: অ্যাপ বন্ধ থাকলেও ফায়ারবেস মেসেজিং এখান থেকে নোটিফিকেশন দেখায়। */
+importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js', 'https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+firebase.initializeApp({
+  apiKey: 'AIzaSyArdGmXSXaANEkwslCrOF9wNnHQ1Pd6Gv0',
+  authDomain: 'orget-b43f7.firebaseapp.com',
+  projectId: 'orget-b43f7',
+  messagingSenderId: '975948265570',
+  appId: '1:975948265570:web:5904a3972181a63b7ab93b'
+});
+firebase.messaging();
+
 const V = 'orget-shell-v1';
 const SHELL = ['./', './index.html'];
 self.addEventListener('install', e => {
