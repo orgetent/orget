@@ -2172,7 +2172,7 @@ const canStoreEdit = sid => !!me && (isA() || (isC() && me.cid == sid));
 function sprodFormHTML(p) {
   p = p || {};
   return F('name', 'পণ্যের নাম', 'text', p.name || '', 'required')
-    + S('cat', 'ক্যাটাগরি', Object.entries(allCats()).filter(([k]) => k != 'tl').map(([k, v]) => `<option value="${esc(k)}" ${k == p.cat ? 'selected' : ''}>${esc(v)}</option>`).join(''))
+    + S('cat', 'ক্যাটাগরি', Object.entries(allCats()).filter(([k]) => k != 'tl' && (canonCat(k) === k || k == p.cat)).map(([k, v]) => `<option value="${esc(k)}" ${k == p.cat ? 'selected' : ''}>${esc(v)}</option>`).join(''))
     + F('buy', 'কেনা দাম (প্রতি পিস)', 'number', p.buy != null ? p.buy : '', 'required')
     + F('sell', 'বিক্রয় মূল্য', 'number', p.sell != null ? p.sell : '', 'required')
     + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', p.offer != null ? p.offer : '', '')
@@ -2246,7 +2246,7 @@ function spBuyAsk(pid) {
   if (bal < price) { alert('কেডিট যথেষ্ট নেই'); return; }
   crPinAsk(`<b>${esc(p.name)}</b> · ${tk(price)} আপনার কেডিট থেকে কেটে "${esc(s.name || 'স্টোর')}"-এ অর্ডার দেওয়া হবে। পিন দিয়ে কনফার্ম করুন।`, pin => spPlace(pid, pin), '');
 }
-async function spPlace(pid, pin) {
+async function spPlace(pid, pin, quiet) {
   const c = (D.c || [])[0]; if (!c || !isC()) throw new Error('কাস্টমার তথ্য পাওয়া যায়নি।');
   const acc = 'c_' + me.cid;
   const cur = await FB.get('sprods/' + pid);
@@ -2258,18 +2258,21 @@ async function spPlace(pid, pin) {
   const sd = await FB.get('creds/' + acc);
   if (!sd.exists) throw new Error('আপনার কেডিট হিসাব চালু নেই।');
   if ((+sd.data.b || 0) < price) throw new Error('কেডিট যথেষ্ট নেই।');
-  const sp = await FB.get('creds/sordpool');
-  if (!sp.exists) throw new Error('স্টোর অর্ডার পুল চালু নেই। মালিককে জানান।');
   const vp = await crVerifyPin(pin);
   const oid = 'S' + crNewTrx(), now = Date.now();
   const cph = (c.phones && c.phones[0]) || c.phone || '';
-  await FB.batch([
+  try { await FB.batch([
     { t: 'set', p: 'sorders/' + oid, d: { id: oid, cid: me.cid, cn: dn(c), cph, caddr: c.address || '', sid: cur.data.sid, sn: st.data.name || '', pid, pn: cur.data.name || '', pp: price, cost: +cur.data.buy || 0, qty: 1, st: 'pending', trk: [{ s: 'pending', at: now }], at: FB.stamp(), by: me.uid } },
     { t: 'set', p: 'ctx/' + oid, d: { id: oid, k: 'sord', f: acc, t: 'sordpool', fl: String(c.loan || ''), tl: 'SORD', fn: dn(c), tn: 'স্টোর অর্ডার কেডিট', a: price, ref: oid, by: me.uid, at: FB.stamp(), ph: vp.h } },
     { t: 'update', p: 'creds/' + acc, d: { b: FB.incr(-price), lt: oid, pf: 0 } },
     { t: 'update', p: 'creds/sordpool', d: { b: FB.incr(price), lt: oid } }
-  ]);
-  crReceiptDlg('স্টোর অর্ডার হয়েছে ✓', [['পণ্য', cur.data.name || ''], ['স্টোর', st.data.name || ''], ['দাম', tk(price)], ['অর্ডার নম্বর', oid], ['সময়', crNowBn()], ['অবস্থা', 'স্টোর নিশ্চিত করার অপেক্ষায়']]);
+  ]); } catch (e) {
+    // পুল ডকুমেন্ট না থাকলে ব্যাচ পুরোটা ব্যর্থ হয়, কিছুই লেখা হয় না
+    if (e && (e.code === 'not-found' || e.code === 'NOT_FOUND')) throw new Error('স্টোর অর্ডার পুল চালু নেই। মালিককে জানান।');
+    throw e;
+  }
+  if (!quiet) crReceiptDlg('স্টোর অর্ডার হয়েছে ✓', [['পণ্য', cur.data.name || ''], ['স্টোর', st.data.name || ''], ['দাম', tk(price)], ['অর্ডার নম্বর', oid], ['সময়', crNowBn()], ['অবস্থা', 'স্টোর নিশ্চিত করার অপেক্ষায়']]);
+  return { pid, oid, name: cur.data.name || '', price, st: st.data.name || '' };
 }
 async function spAct(arg) {
   const [oid, to] = String(arg).split(':');
@@ -2393,7 +2396,7 @@ function sprodListHTML(sid, mine) {
   const L = sprodsOf(sid);
   if (!L.length) return empty(mine ? 'এখনো কোনো প্রোডাক্ট নেই। "+ নতুন প্রোডাক্ট" চাপুন।' : 'এই স্টোরে এখনো কোনো প্রোডাক্ট নেই।');
   const cats = allCats(), by = {};
-  L.forEach(p => { (by[p.cat] = by[p.cat] || []).push(p); });
+  L.forEach(p => { (by[canonCat(p.cat)] = by[canonCat(p.cat)] || []).push(p); });
   return Object.keys(by).map(k => `<h2>${esc(cats[k] || k)}</h2>` + by[k].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'bn')).map(p => {
     const price = p.offer != null ? `<s class="mut">${tk(p.sell)}</s> ${tk(p.offer)}` : tk(p.sell);
     const pr = prodRating(p.id);
@@ -2940,8 +2943,10 @@ let hq = '', sq = '', stockOpen = {}, guest = false, guestErr = false, sLoaded =
 const SHOP_WA = '8801632414646', SHOP_TEL = '01632414646';
 const CAT_ORDER = ['ga', 'ki', 'bm', 'mo', 'f', 'e', 'gs', 'pl'];
 const allCats = () => ({ ...CATS, ...Object.fromEntries(CATX.map(c => [c.id, c.name])) });
-const catKeys = () => { const ac = allCats(), ex = []; D.p.forEach(p => { if (!ac[p.cat] && !ex.includes(p.cat)) ex.push(p.cat); }); return [...CAT_ORDER.filter(k => CATS[k]), ...Object.keys(CATS).filter(k => !CAT_ORDER.includes(k)), ...CATX.map(c => c.id), ...ex]; };
+const catKeys = () => { const ac = allCats(), ex = []; D.p.forEach(p => { if (!ac[p.cat] && !ex.includes(p.cat)) ex.push(p.cat); }); return [...CAT_ORDER.filter(k => CATS[k]), ...Object.keys(CATS).filter(k => !CAT_ORDER.includes(k)), ...CATX.map(c => c.id), ...ex].map(canonCat).filter((k, i, a) => a.indexOf(k) === i); };
 const catName = k => allCats()[k] || k || 'অন্যান্য';
+/* একই নামের ক্যাটাগরি (মূল + মালিকের যোগ করা) দেখানোর সময় একটাই ধরা হয়: প্রথম আইডি। ডাটা বদলায় না। */
+const canonCat = k => { const ac = allCats(), n = ac[k]; if (n == null) return k; const hit = Object.keys(ac).find(x => ac[x] === n); return hit != null ? hit : k; };
 /* বিক্রি = মোট কেনা − এখন স্টকে */
 const pSold = p => p.bought != null ? Math.max(0, (+p.bought || 0) - (+p.qty || 0)) : null;
 /* ---------- ওয়ারেন্টি ---------- */
@@ -3125,29 +3130,39 @@ async function cartRm(id) {
   try { await FB.update('carts/' + me.cid, { ['items.' + id]: FB.delf() }); if (window.CSEL) delete window.CSEL[id]; }
   catch (e) { alert('সরানো যায়নি: ' + (e.code || e.message)); }
 }
+const cartGrp = id => id.indexOf('sp:') === 0 ? 'st:' + ((SPROD[id.slice(3)] || {}).sid || '?') : 'main';
+const CART_MIX_MSG = 'এক সাথে অর্ডার করা যাবে না: মেইন অরগেটের পণ্য ও বিভিন্ন স্টোরের পণ্য আলাদা আলাদা অর্ডার করতে হবে। সিলেক্ট বদলে একটি দলের পণ্য বাছুন।';
 function cartV() {
   const back = '<div class="bar"><button class="g2" data-a="ppBack">← ফিরে যান</button></div>';
   const ids = Object.keys(window.CARTD || {});
   if (!ids.length) return back + '<h2>আমার কার্ট</h2>' + empty('কার্টে এখনো কিছু নেই। পণ্যের পাতা থেকে "কার্টে যোগ করুন" চাপুন।');
   const sel = window.CSEL || {};
   let tot = 0, n = 0;
+  const selG = new Set();
   const rows = ids.map(id => {
-    const p = cartProd(id), ok = !!p && p.ec === true, on = !!sel[id] && ok;
-    if (on) { tot += unitPrice(p); n++; }
+    const isSp = id.indexOf('sp:') === 0, p = isSp ? SPROD[id.slice(3)] : cartProd(id);
+    const ok = !!p && p.ec === true, on = !!sel[id] && ok;
+    if (on) { tot += unitPrice(p); n++; selG.add(cartGrp(id)); }
     const info = ok ? (hasOffer(p) ? `<s>${tk(p.sell)}</s> ${tk(p.offer)} · বাঁচলো ${tk(p.sell - p.offer)}` : tk(p.sell)) : 'এখন অর্ডারের জন্য নেই';
-    return `<div class="k" style="display:flex;align-items:center;gap:10px;margin:8px 0"><button class="g2" data-a="cartTog" data-id="${esc(id)}" ${ok ? '' : 'disabled'} style="width:auto;padding:4px 10px">${on ? '☑' : '☐'}</button><div style="flex:1;min-width:0"><b>${esc(p ? p.name : 'পণ্যটি পাওয়া যাচ্ছে না')}</b><br><small class="mut">${info}</small></div><button class="g2" data-a="cartRm" data-id="${esc(id)}" style="width:auto;padding:4px 10px" aria-label="সরান">×</button></div>`;
+    const nm = p ? p.name + (isSp ? ' · ' + ((storeOf(p.sid) || {}).name || 'স্টোর') : '') : 'পণ্যটি পাওয়া যাচ্ছে না';
+    return `<div class="k" style="display:flex;align-items:center;gap:10px;margin:8px 0"><button class="g2" data-a="cartTog" data-id="${esc(id)}" ${ok ? '' : 'disabled'} style="width:auto;padding:4px 10px">${on ? '☑' : '☐'}</button><div style="flex:1;min-width:0"><b>${esc(nm)}</b><br><small class="mut">${info}</small></div><button class="g2" data-a="cartRm" data-id="${esc(id)}" style="width:auto;padding:4px 10px" aria-label="সরান">×</button></div>`;
   }).join('');
   return back + '<h2>আমার কার্ট</h2>' + rows
     + `<div class="g"><div class="k"><b>${tk(tot)}</b>সিলেক্ট করা পণ্যের মোট (${bnN(n)} টি)</div></div>`
+    + ((window.CMSG || (selG.size > 1 ? CART_MIX_MSG : '')) ? `<p style="color:#c0392b;font-weight:600;margin:10px 0 0">${window.CMSG || CART_MIX_MSG}</p>` : '')
     + `<div class="bar" style="margin-top:12px"><button data-a="cartOrderSel">সিলেক্ট করা পণ্য অর্ডার</button><button class="g2" data-a="cartOrderAll">সব পণ্য অর্ডার</button></div>`;
+}
+function cartOrderGo(ids) {
+  if (new Set(ids.map(cartGrp)).size > 1) { alert(CART_MIX_MSG); return; }
+  if (ids[0].indexOf('sp:') === 0) spCartOrder(ids); else orderFlow(ids, true);
 }
 function cartOrderSel() {
   const sel = window.CSEL || {}, cart = window.CARTD || {};
   const ids = Object.keys(sel).filter(id => sel[id] && cart[id]);
   if (!ids.length) { alert('আগে পণ্য সিলেক্ট করুন'); return; }
-  orderFlow(ids, true);
+  cartOrderGo(ids);
 }
-function cartOrderAll() { const ids = Object.keys(window.CARTD || {}); if (!ids.length) { alert('কার্ট খালি'); return; } orderFlow(ids, true); }
+function cartOrderAll() { const ids = Object.keys(window.CARTD || {}); if (!ids.length) { alert('কার্ট খালি'); return; } cartOrderGo(ids); }
 let RNDV = false; /* র্যান্ডম একাউন্ট ভেরিফাইড কি না (randoms/<uid>.st) */
 /* ---------- ডেলিভারি ঠিকানা: জেলা → উপজেলা → বাকি অংশ ---------- */
 const BD_UPA = {"বরগুনা": ["আমতলী", "বামনা", "বরগুনা সদর", "বেতাগী", "পাথরঘাটা", "তালতলী", "অন্যান্য (তালিকায় নেই)"], "বরিশাল": ["আগৈলঝাড়া", "বাকেরগঞ্জ", "বাবুগঞ্জ", "বানারীপাড়া", "বরিশাল সদর", "গৌরনদী", "হিজলা", "মেহেন্দিগঞ্জ", "মুলাদী", "ওয়াজিরপুর", "বরিশাল মহানগর", "অন্যান্য (তালিকায় নেই)"], "ভোলা": ["বোরহানউদ্দিন", "চরফ্যাশন", "দৌলতখান", "লালমোহন", "মনপুরা", "তজুমদ্দিন", "ভোলা সদর", "অন্যান্য (তালিকায় নেই)"], "ঝালকাঠি": ["কাঁঠালিয়া", "নলছিটি", "রাজাপুর", "ঝালকাঠি সদর", "অন্যান্য (তালিকায় নেই)"], "পটুয়াখালী": ["বাউফল", "দশমিনা", "ডুমকি", "গলাচিপা", "কলাপাড়া", "মির্জাগঞ্জ", "পটুয়াখালী সদর", "রাঙ্গাবালী", "অন্যান্য (তালিকায় নেই)"], "পিরোজপুর": ["ভাণ্ডারিয়া", "কাউখালী", "মঠবাড়ীয়া", "নাজিরপুর", "নেছারাবাদ", "পিরোজপুর সদর", "ইন্দুরকানী", "অন্যান্য (তালিকায় নেই)"], "বান্দরবান": ["আলীকদম", "নাইক্ষ্যংছড়ি", "রোয়াংছড়ি", "লামা", "থানচি", "রুমা", "বান্দরবান সদর", "অন্যান্য (তালিকায় নেই)"], "ব্রাহ্মণবাড়িয়া": ["আখাউড়া", "আশুগঞ্জ", "বাঞ্ছারামপুর", "বিজয়নগর", "ব্রাহ্মণবাড়িয়া সদর", "কসবা", "নবীনগর", "নাসিরনগর", "সরাইল", "অন্যান্য (তালিকায় নেই)"], "চাঁদপুর": ["ফরিদগঞ্জ", "হাইমচর", "হাজীগঞ্জ", "কচুয়া", "মতলব দক্ষিণ", "মতলব উত্তর", "শাহরাস্তি", "চাঁদপুর সদর", "অন্যান্য (তালিকায় নেই)"], "চট্টগ্রাম": ["আনোয়ারা", "বাঁশখালী", "বোয়ালখালী", "চন্দনাইশ", "ফটিকছড়ি", "হাটহাজারী", "কর্ণফুলী", "লোহাগাড়া", "মীরসরাই", "পটিয়া", "রাঙ্গুনিয়া", "রাউজান", "সন্দ্বীপ", "সাতকানিয়া", "সীতাকুণ্ড", "চট্টগ্রাম মহানগর", "অন্যান্য (তালিকায় নেই)"], "কক্সবাজার": ["চকরিয়া", "কক্সবাজার সদর", "ঈদগাঁও", "কুতুবদিয়া", "মহেশখালী", "পেকুয়া", "রামু", "টেকনাফ", "উখিয়া", "অন্যান্য (তালিকায় নেই)"], "কুমিল্লা": ["বরুড়া", "ব্রাহ্মণপাড়া", "বুড়িচং", "চান্দিনা", "চৌদ্দগ্রাম", "দাউদকান্দি", "দেবিদ্বার", "হোমনা", "লাকসাম", "লালমাই", "মনোহরগঞ্জ", "মেঘনা", "মুরাদনগর", "নাঙ্গলকোট", "কুমিল্লা সদর", "কুমিল্লা সদর দক্ষিণ", "তিতাস", "অন্যান্য (তালিকায় নেই)"], "ফেনী": ["ছাগলনাইয়া", "দাগনভূঞা", "ফুলগাজী", "ফেনী সদর", "পরশুরাম", "সোনাগাজী", "অন্যান্য (তালিকায় নেই)"], "খাগড়াছড়ি": ["দীঘিনালা", "গুইমারা", "লক্ষ্মীছড়ি", "মহালছড়ি", "মানিকছড়ি", "মাটিরাঙ্গা", "পানছড়ি", "রামগড়", "খাগড়াছড়ি সদর", "অন্যান্য (তালিকায় নেই)"], "লক্ষ্মীপুর": ["কমলনগর", "রায়পুর", "রামগতি", "রামগঞ্জ", "লক্ষ্মীপুর সদর", "অন্যান্য (তালিকায় নেই)"], "নোয়াখালী": ["চাটখিল", "কোম্পানীগঞ্জ", "হাতিয়া", "কবিরহাট", "সেনবাগ", "সোনাইমুড়ী", "সুবর্ণচর", "বেগমগঞ্জ", "নোয়াখালী সদর", "অন্যান্য (তালিকায় নেই)"], "রাঙ্গামাটি": ["বাঘাইছড়ি", "বরকল", "বিলাইছড়ি", "কাপ্তাই", "জুরাছড়ি", "লংগদু", "নানিয়ারচর", "রাজস্থলী", "কাউখালী", "রাঙ্গামাটি সদর", "অন্যান্য (তালিকায় নেই)"], "ঢাকা": ["ধামরাই", "দোহার", "কেরানীগঞ্জ", "নবাবগঞ্জ", "সাভার", "ঢাকা মহানগর", "অন্যান্য (তালিকায় নেই)"], "ফরিদপুর": ["আলফাডাঙ্গা", "বোয়ালমারী", "চরভদ্রাসন", "ফরিদপুর সদর", "মধুখালী", "নগরকান্দা", "সদরপুর", "সালথা", "ভাঙ্গা", "অন্যান্য (তালিকায় নেই)"], "গাজীপুর": ["কালিয়াকৈর", "কালীগঞ্জ", "কাপাসিয়া", "গাজীপুর সদর", "শ্রীপুর", "অন্যান্য (তালিকায় নেই)"], "গোপালগঞ্জ": ["কাশিয়ানী", "কোটালীপাড়া", "গোপালগঞ্জ সদর", "টুঙ্গিপাড়া", "মুকসুদপুর", "অন্যান্য (তালিকায় নেই)"], "কিশোরগঞ্জ": ["অষ্টগ্রাম", "বাজিতপুর", "ভৈরব", "হোসেনপুর", "ইটনা", "করিমগঞ্জ", "কটিয়াদী", "কিশোরগঞ্জ সদর", "কুলিয়ারচর", "মিঠামইন", "নিকলী", "পাকুন্দিয়া", "তাড়াইল", "অন্যান্য (তালিকায় নেই)"], "মাদারীপুর": ["কালকিনি", "মাদারীপুর সদর", "রাজৈর", "শিবচর", "অন্যান্য (তালিকায় নেই)"], "মানিকগঞ্জ": ["হরিরামপুর", "সাটুরিয়া", "শিবালয়", "সিংগাইর", "মানিকগঞ্জ সদর", "দৌলতপুর", "ঘিওর", "অন্যান্য (তালিকায় নেই)"], "মুন্সিগঞ্জ": ["গজারিয়া", "লৌহজং", "সিরাজদিখান", "শ্রীনগর", "টঙ্গিবাড়ি", "মুন্সিগঞ্জ সদর", "অন্যান্য (তালিকায় নেই)"], "নারায়ণগঞ্জ": ["আড়াইহাজার", "বন্দর", "রূপগঞ্জ", "সোনারগাঁও", "নারায়ণগঞ্জ সদর", "অন্যান্য (তালিকায় নেই)"], "নরসিংদী": ["বেলাবো", "মনোহরদী", "পলাশ", "রায়পুরা", "শিবপুর", "নরসিংদী সদর", "অন্যান্য (তালিকায় নেই)"], "রাজবাড়ী": ["বালিয়াকান্দি", "গোয়ালন্দ", "পাংশা", "কালুখালী", "রাজবাড়ী সদর", "অন্যান্য (তালিকায় নেই)"], "শরীয়তপুর": ["ভেদরগঞ্জ", "ডামুড্যা", "গোসাইরহাট", "নড়িয়া", "জাজিরা", "শরীয়তপুর সদর", "অন্যান্য (তালিকায় নেই)"], "টাঙ্গাইল": ["বাসাইল", "ভূয়াপুর", "দেলদুয়ার", "ঘাটাইল", "গোপালপুর", "কালিহাতি", "মধুপুর", "মির্জাপুর", "নাগরপুর", "সখীপুর", "ধনবাড়ী", "টাঙ্গাইল সদর", "অন্যান্য (তালিকায় নেই)"], "বাগেরহাট": ["চিতলমারী", "ফকিরহাট", "কচুয়া", "মোল্লাহাট", "মংলা", "মোরেলগঞ্জ", "রামপাল", "শরণখোলা", "বাগেরহাট সদর", "অন্যান্য (তালিকায় নেই)"], "চুয়াডাঙ্গা": ["আলমডাঙ্গা", "দামুড়হুদা", "জীবননগর", "চুয়াডাঙ্গা সদর", "অন্যান্য (তালিকায় নেই)"], "যশোর": ["অভয়নগর", "বাঘারপাড়া", "চৌগাছা", "ঝিকরগাছা", "কেশবপুর", "মনিরামপুর", "শার্শা", "যশোর সদর", "অন্যান্য (তালিকায় নেই)"], "ঝিনাইদহ": ["কালীগঞ্জ", "কোটচাঁদপুর", "মহেশপুর", "শৈলকূপা", "হরিণাকুণ্ডু", "ঝিনাইদহ সদর", "অন্যান্য (তালিকায় নেই)"], "খুলনা": ["ডুমুরিয়া", "দাকোপ", "দিঘলিয়া", "পাইকগাছা", "ফুলতলা", "রূপসা", "তেরখাদা", "বটিয়াঘাটা", "কয়রা", "খুলনা সদর", "খুলনা মহানগর", "অন্যান্য (তালিকায় নেই)"], "কুষ্টিয়া": ["কুমারখালী", "খোকসা", "মিরপুর", "ভেড়ামারা", "দৌলতপুর", "কুষ্টিয়া সদর", "অন্যান্য (তালিকায় নেই)"], "মাগুরা": ["মোহাম্মদপুর", "শালিখা", "শ্রীপুর", "মাগুরা সদর", "অন্যান্য (তালিকায় নেই)"], "মেহেরপুর": ["গাংনী", "মুজিবনগর", "মেহেরপুর সদর", "অন্যান্য (তালিকায় নেই)"], "নড়াইল": ["কালিয়া", "লোহাগড়া", "নড়াইল সদর", "অন্যান্য (তালিকায় নেই)"], "সাতক্ষীরা": ["আশাশুনি", "কালীগঞ্জ", "কলারোয়া", "তালা", "দেবহাটা", "শ্যামনগর", "সাতক্ষীরা সদর", "অন্যান্য (তালিকায় নেই)"], "জামালপুর": ["বকশীগঞ্জ", "দেওয়ানগঞ্জ", "ইসলামপুর", "মাদারগঞ্জ", "মেলান্দহ", "সরিষাবাড়ী", "জামালপুর সদর", "অন্যান্য (তালিকায় নেই)"], "ময়মনসিংহ": ["ভালুকা", "ধোবাউড়া", "ফুলবাড়ীয়া", "ফুলপুর", "গফরগাঁও", "গৌরীপুর", "হালুয়াঘাট", "ঈশ্বরগঞ্জ", "মুক্তাগাছা", "নান্দাইল", "ত্রিশাল", "ময়মনসিংহ সদর", "ময়মনসিংহ মহানগর", "অন্যান্য (তালিকায় নেই)"], "নেত্রকোণা": ["আটপাড়া", "বারহাট্টা", "দুর্গাপুর", "কলমাকান্দা", "কেন্দুয়া", "খালিয়াজুরী", "মদন", "মোহনগঞ্জ", "পূর্বধলা", "নেত্রকোণা সদর", "অন্যান্য (তালিকায় নেই)"], "শেরপুর": ["ঝিনাইগাতী", "নকলা", "নালিতাবাড়ী", "শেরপুর সদর", "শ্রীবরদী", "অন্যান্য (তালিকায় নেই)"], "বগুড়া": ["আদমদীঘি", "ধুনট", "ধুপচাঁচিয়া", "গাবতলী", "কাহালু", "নন্দীগ্রাম", "সারিয়াকান্দি", "শাজাহানপুর", "শেরপুর", "শিবগঞ্জ", "সোনাতলা", "বগুড়া সদর", "অন্যান্য (তালিকায় নেই)"], "জয়পুরহাট": ["আক্কেলপুর", "কালাই", "ক্ষেতলাল", "পাঁচবিবি", "জয়পুরহাট সদর", "অন্যান্য (তালিকায় নেই)"], "নওগাঁ": ["আত্রাই", "বদলগাছী", "ধামইরহাট", "মান্দা", "মহাদেবপুর", "নিয়ামতপুর", "পত্নীতলা", "পোরশা", "রাণীনগর", "সাপাহার", "নওগাঁ সদর", "অন্যান্য (তালিকায় নেই)"], "নাটোর": ["বাগাতিপাড়া", "বড়াইগ্রাম", "গুরুদাসপুর", "লালপুর", "নলডাঙ্গা", "সিংড়া", "নাটোর সদর", "অন্যান্য (তালিকায় নেই)"], "চাঁপাইনবাবগঞ্জ": ["ভোলাহাট", "গোমস্তাপুর", "নাচোল", "চাঁপাইনবাবগঞ্জ সদর", "শিবগঞ্জ", "অন্যান্য (তালিকায় নেই)"], "পাবনা": ["আটঘরিয়া", "ভাঙ্গুড়া", "ঈশ্বরদী", "বেড়া", "চাটমোহর", "ফরিদপুর", "পাবনা সদর", "সাঁথিয়া", "সুজানগর", "অন্যান্য (তালিকায় নেই)"], "রাজশাহী": ["বাগমারা", "বাঘা", "চারঘাট", "দুর্গাপুর", "গোদাগাড়ী", "মোহনপুর", "পবা", "পুঠিয়া", "তানোর", "রাজশাহী মহানগর", "অন্যান্য (তালিকায় নেই)"], "সিরাজগঞ্জ": ["বেলকুচি", "চৌহালী", "কামারখন্দ", "কাজীপুর", "রায়গঞ্জ", "শাহজাদপুর", "সিরাজগঞ্জ সদর", "তাড়াশ", "উল্লাপাড়া", "অন্যান্য (তালিকায় নেই)"], "দিনাজপুর": ["বীরগঞ্জ", "বিরামপুর", "বিরল", "বোচাগঞ্জ", "চিরিরবন্দর", "ফুলবাড়ী", "ঘোড়াঘাট", "হাকিমপুর", "কাহারোল", "খানসামা", "দিনাজপুর সদর", "নবাবগঞ্জ", "পার্বতীপুর", "অন্যান্য (তালিকায় নেই)"], "গাইবান্ধা": ["গোবিন্দগঞ্জ", "গাইবান্ধা সদর", "পলাশবাড়ী", "সাদুল্লাপুর", "সাঘাটা", "সুন্দরগঞ্জ", "ফুলছড়ি", "অন্যান্য (তালিকায় নেই)"], "কুড়িগ্রাম": ["ভুরুঙ্গামারী", "চিলমারী", "চর রাজিবপুর", "ফুলবাড়ী", "কুড়িগ্রাম সদর", "নাগেশ্বরী", "রাজারহাট", "রউমারী", "উলিপুর", "অন্যান্য (তালিকায় নেই)"], "লালমনিরহাট": ["আদিতমারী", "হাতীবান্ধা", "কালীগঞ্জ", "পাটগ্রাম", "লালমনিরহাট সদর", "অন্যান্য (তালিকায় নেই)"], "নীলফামারী": ["ডোমার", "ডিমলা", "জলঢাকা", "কিশোরগঞ্জ", "নীলফামারী সদর", "সৈয়দপুর", "অন্যান্য (তালিকায় নেই)"], "পঞ্চগড়": ["আটোয়ারী", "বোদা", "দেবীগঞ্জ", "পঞ্চগড় সদর", "তেঁতুলিয়া", "অন্যান্য (তালিকায় নেই)"], "রংপুর": ["বদরগঞ্জ", "মিঠাপুকুর", "গঙ্গাচড়া", "কাউনিয়া", "পীরগাছা", "পীরগঞ্জ", "তারাগঞ্জ", "রংপুর সদর", "রংপুর মহানগর", "অন্যান্য (তালিকায় নেই)"], "ঠাকুরগাঁও": ["বালিয়াডাঙ্গী", "হরিপুর", "পীরগঞ্জ", "রাণীশংকৈল", "ঠাকুরগাঁও সদর", "অন্যান্য (তালিকায় নেই)"], "হবিগঞ্জ": ["আজমিরীগঞ্জ", "বাহুবল", "বানিয়াচং", "লাখাই", "চুনারুঘাট", "মাধবপুর", "নবীগঞ্জ", "হবিগঞ্জ সদর", "অন্যান্য (তালিকায় নেই)"], "মৌলভীবাজার": ["বড়লেখা", "কমলগঞ্জ", "কুলাউড়া", "রাজনগর", "শ্রীমঙ্গল", "জুড়ী", "মৌলভীবাজার সদর", "অন্যান্য (তালিকায় নেই)"], "সুনামগঞ্জ": ["বিশ্বম্ভরপুর", "ছাতক", "দোয়ারাবাজার", "জগন্নাথপুর", "জামালগঞ্জ", "তাহিরপুর", "ধর্মপাশা", "দিরাই", "শাল্লা", "সুনামগঞ্জ সদর", "দক্ষিণ সুনামগঞ্জ", "অন্যান্য (তালিকায় নেই)"], "সিলেট": ["বালাগঞ্জ", "বিয়ানীবাজার", "বিশ্বনাথ", "কোম্পানীগঞ্জ", "দক্ষিণ সুরমা", "ফেঞ্চুগঞ্জ", "গোলাপগঞ্জ", "গোয়াইনঘাট", "জৈন্তাপুর", "কানাইঘাট", "ওসমানী নগর", "সিলেট সদর", "জকিগঞ্জ", "সিলেট মহানগর", "অন্যান্য (তালিকায় নেই)"]};
@@ -4027,22 +4042,21 @@ document.addEventListener('scroll', e => { const t = e.target; if (!t || !t.clas
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.ecgdot'); if (!b) return; const t = document.querySelector('.ecgpages'); if (!t) return; const p = +b.dataset.p; ecgMore(p); t.scrollTo({ left: p * t.clientWidth, behavior: 'smooth' }); });
 /* কাস্টমার হোম: স্টোরের পণ্য (মালিক "ই-কমার্সে পাঠান" করলে), নিচে স্টোরের নাম; কিনতে স্টোর পাতায় যান */
 const spCard = p => {
-  const s = storeOf(p.sid) || {};
   const price = p.offer != null ? `<s class="mut">${tk(p.sell)}</s> ${tk(p.offer)}` : tk(p.sell);
-  return `<div class="pc" data-a="storeOpen" data-id="${esc(p.sid)}"><div><b>${esc(p.name || '')}</b></div><div>${price}</div><small class="mut">${esc(s.name || 'স্টোর')}</small></div>`;
+  return `<div class="pc" data-a="spOpen" data-id="${esc(p.id)}"><div><b>${esc(p.name || '')}</b></div><div>${price}</div></div>`;
 };
 function storeHomeHTML(q) {
   const L = Object.values(SPROD).filter(p => p && p.ec === true && (+p.qty || 0) > 0 && storeOf(p.sid) && storeOf(p.sid).on !== false && pMatch(p, q));
   if (!L.length) return '';
   const cats = allCats(), by = {};
-  L.forEach(p => { (by[p.cat] = by[p.cat] || []).push(p); });
+  L.forEach(p => { (by[canonCat(p.cat)] = by[canonCat(p.cat)] || []).push(p); });
   return Object.keys(by).map(k => `<h2>${esc(cats[k] || k)}</h2><div class="pg">${by[k].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'bn')).map(spCard).join('')}</div>`).join('');
 }
 const shopList = () => {
   if (isC() && window.__SHOP && !window.__ROUTE && window.ecPLoaded && !D.p.length) return '<div class="k"><b>এই ফোনে পুরোনো শোরুম সেটিং আছে</b><p class="mut">মূল ORGET-এর পণ্য দেখতে নিচের বোতামে চাপুন।</p><button class="g2" data-a="ecMainReset">মূল ORGET-এ ফিরুন</button></div>';
   if (isC() && window.ecPErr && !D.p.length) return `<p class="bad">পণ্যের তালিকা লোড হয়নি (কোড: ${esc(String(window.ecPErr))})। অ্যাপ থেকে লগআউট করে আবার লগইন করুন। এখনও হলে এই কোডটি জানান।</p>`;
   const q = hq.trim(), L = D.p.filter(p => ((+p.qty || 0) > 0 || isC()) && p.cat != 'tl' && (!isC() || p.ec === true) && pMatch(p, q)), by = {};
-  L.forEach(p => (by[p.cat] = by[p.cat] || []).push(p));
+  L.forEach(p => (by[canonCat(p.cat)] = by[canonCat(p.cat)] || []).push(p));
   const ks = catKeys().filter(k => k !== 'tl' && (!q || by[k]));
   const h = ks.map(k => (isC() || guest) ? shopRow(k, (by[k] || []).slice().sort(prodCmp)) : `<h2>${esc(catName(k))}</h2>` + (by[k] ? `<div class="pg">${by[k].sort(prodCmp).map(pcard).join('')}</div>` : '<p class="mut">এই ক্যাটাগরিতে এখনো পণ্য নেই।</p>')).join('');
   const strip = isC() && !q ? ecgStrip(L.slice().sort(ecgCmp)) : '';
@@ -4070,7 +4084,7 @@ const catCard = k => {
 };
 const stockList = () => {
   const q = sq.trim();
-  if (stockCat) { const L = D.p.filter(p => p.cat == stockCat && pMatch(p, q)).sort(prodCmp); return L.length ? L.map(prodRowS).join('') : empty(q ? 'কোনো পণ্য পাওয়া যায়নি।' : 'এই ক্যাটাগরিতে এখনো কোনো পণ্য নেই।'); }
+  if (stockCat) { const L = D.p.filter(p => canonCat(p.cat) == stockCat && pMatch(p, q)).sort(prodCmp); return L.length ? L.map(prodRowS).join('') : empty(q ? 'কোনো পণ্য পাওয়া যায়নি।' : 'এই ক্যাটাগরিতে এখনো কোনো পণ্য নেই।'); }
   if (q) { const L = D.p.filter(p => pMatch(p, q)).sort(prodCmp); return L.length ? L.map(prodRowS).join('') : empty('কোনো পণ্য পাওয়া যায়নি।'); }
   const h = catKeys().filter(k => D.p.some(p => p.cat == k) || CATX.some(c => c.id == k) || k == 'tl').map(catCard).join('');
   return h || empty('কোনো পণ্য নেই।');
@@ -4099,7 +4113,7 @@ const telStockV = () => {
 const prodL = () => {
   if (stockCat == 'tl') return telStockV();
   if (stockCat) {
-    const all = D.p.filter(p => p.cat == stockCat), custom = CATX.find(c => c.id == stockCat);
+    const all = D.p.filter(p => canonCat(p.cat) == stockCat), custom = CATX.find(c => c.id == stockCat);
     return `<div class="bar"><button class="g2" data-a="stockBack">← সব ক্যাটাগরি</button></div><div class="hero" style="padding:8px 0"><h2>${esc(catName(stockCat))}</h2><small class="mut">${bnN(all.length)} রকম পণ্য · স্টকে ${bnN(all.reduce((a, p) => a + (+p.qty || 0), 0))} পিস</small></div>`
       + ((isA() || can('padd')) ? `<div class="bar"><button data-a="addP">নতুন পণ্য</button>${custom && isA() ? `<button class="g2" data-a="renCat" data-id="${esc(stockCat)}">নাম বদলান</button><button class="g2" data-a="delCat" data-id="${esc(stockCat)}">ক্যাটাগরি মুছুন</button>` : ''}</div>` : '')
       + `<div class="bar" style="margin-top:8px"><input type="search" id="sq" placeholder="এই ক্যাটাগরিতে খুঁজুন" value="${esc(sq)}" oninput="sq=this.value;$('#slst').innerHTML=stockList()"></div><div id="slst">${stockList()}</div>`;
@@ -4515,6 +4529,7 @@ function render() {
   if (me.role == 'random') { $('#nav').hidden = true; $('#mnb').hidden = true; $('#chfab').hidden = true; $('#m').innerHTML = rndMeHtml(); return; }
   navSync();
   if (me && isC() && !view && !PP_HANDLED && location.hash.indexOf('#p=') === 0) { PP_HANDLED = true; try { view = { t: 'pp', id: decodeURIComponent(location.hash.slice(3)) }; } catch (e) { } }
+  if (me && isC() && !view && !PP_HANDLED && location.hash.indexOf('#sp=') === 0) { PP_HANDLED = true; try { view = { t: 'spp', id: decodeURIComponent(location.hash.slice(4)) }; } catch (e) { } }
   if (me && isC() && !view && !window.__ORD_DONE && D.p && D.p.length) { window.__ORD_DONE = true; const oc = new URLSearchParams(location.search).get('order'); const pr = oc && D.p.find(x => String(x.code || '') === oc || x.id === oc); if (pr && pr.ec === true) view = { t: 'pp', id: pr.id }; }
   if (isA()) { vpEnsure(); opEnsure(); }
   const T = isA() ? [['home', 'হিসাব'], ['s', 'বিক্রি'], ['c', 'কাস্টমার'], ['u', 'আদায়'], ['r', 'রিপোর্ট'], ['p', 'স্টক']] : isO() ? [['home', 'হিসাব'], ['s', 'বিক্রি'], ['c', 'কাস্টমার'], ['u', 'আদায়'], ['r', 'রিপোর্ট'], ['p', 'স্টক']] : isM() ? [['home', 'হিসাব'], ['s', 'বিক্রি'], ['c', 'কাস্টমার'], ['u', 'আদায়'], ['r', 'রিপোর্ট'], ['p', 'স্টক']] : isC() ? [['hm', 'হোম']].concat([['tx', 'লেনদেন'], ['news', 'নোটিফিকেশন'], ['me', 'প্রোফাইল']]) : [];
@@ -4525,7 +4540,7 @@ function render() {
   { const dueB = isA() && !(BK && BK.last && (new Date() - new Date(BK.last + 'T00:00')) / 864e5 < 8); $('#mnb').textContent = (dueB || rqTodo().length || (isA() && AREQ.some(x => x.st == 'p'))) ? '⋮ 🔴' : '⋮'; }
   const want = (view && view.t == 'c') ? view.id : (isC() && tab == 'me' ? me.cid : null); if (want !== loadedFor && canViewDocs()) loadDocs(want);
   { const fr = isC() && tab == 'hm' && !view && $('#m .hfr iframe'); if (fr && fr.getAttribute('src') == HL) { trackLogin(); return; } }
-  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'store' ? storeV(view.id) : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'af' ? afV() : view.t == 'afset' ? afSetV() : view.t == 'affund' ? afFundsV() : view.t == 'rsset' ? rsV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
+  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'spp' ? spPV() : view.t == 'store' ? storeV(view.id) : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'af' ? afV() : view.t == 'afset' ? afSetV() : view.t == 'affund' ? afFundsV() : view.t == 'rsset' ? rsV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
   if (isC()) trackLogin();
   if (tab == 's' && !view) { const sf = document.getElementById('sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); A.doSale(sf); }; gSaleNote(); A.saleTot(); } }
 /* ---------- ক্রেডিট (ORGET মূল শোরুম; মালিক/অফিসার/ম্যানেজার) ---------- */
@@ -5925,6 +5940,83 @@ async function ppShare(id) {
   catch (e) { prompt('এই লিংকটি কপি করুন', url); }
 }
 
+/* স্টোরের প্রোডাক্টের পাতা: উপরে স্টোরের নাম (চাপলে স্টোর খুলবে), নামের নিচে স্টোরের রেটিং, তারপর পণ্য ও বিবরণ */
+function spPV() {
+  const back = '<div class="bar"><button class="g2" data-a="ppBack">← ফিরে যান</button></div>';
+  const p = SPROD[view && view.id];
+  if (!p) return back + (Object.keys(SPROD).length ? empty('পণ্যটি পাওয়া যায়নি বা এখন হোম পেজে নেই।') : '<p class="mut">লোড হচ্ছে…</p>');
+  if (p.ec !== true) return back + empty('পণ্যটি এখন হোম পেজে নেই।');
+  const s = storeOf(p.sid) || {}, sr = storeRating(p.sid);
+  const sell = +p.sell || 0, out = !(+p.qty > 0), canBuy = isC() && p.sid != me.cid;
+  const img = picTag({ id: p.id, code: p.id }, 1, 'ph', p.name, 'width:100%;max-height:300px;object-fit:contain;border-radius:14px');
+  const act = canBuy ? `<button data-a="spBuy" data-id="${esc(p.id)}"${out ? ' disabled' : ''}>${out ? 'স্টক নেই' : 'অর্ডার করুন'}</button><button class="g2" data-a="spCartAdd" data-id="${esc(p.id)}">কার্টে যোগ করুন</button>` : '';
+  const picBtn = canStoreEdit(p.sid) ? `<div class="bar"><button class="g2" data-a="spPicUp" data-id="${esc(p.id)}">ছবি বদলান</button></div>` : '';
+  const tab = `<div data-a="storeOpen" data-id="${esc(p.sid)}" role="button" tabindex="0" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding:16px 18px;border-radius:14px;background:var(--ac2);color:var(--ac);font-size:20px;font-weight:700;cursor:pointer"><span>${esc(s.name || 'স্টোর')}</span><span aria-hidden="true" style="font-size:26px;line-height:1">›</span></div>`;
+  return back
+    + `<div class="ppsl">${img || '<p class="mut">ছবি নেই</p>'}</div>` + picBtn
+    + `<h2>${esc(p.name || '')}</h2><small class="mut">${esc(catName(p.cat))}${p.code ? ' · কোড ' + esc(p.code) : ''}</small>`
+    + `<div class="g"><div class="k">${hasOffer(p) ? `<b>${tk(p.offer)}</b>অফার মূল্য · বাঁচলো ${tk(sell - (+p.offer))}<br><s class="mut">${tk(sell)}</s>` : `<b>${tk(sell)}</b>দাম`}</div><div class="k"><b>${bnN(+p.sold || 0)} পিস</b>বিক্রি হয়েছে</div>${canBuy ? '' : `<div class="k"><b class="${out ? 'bad' : 'ok'}">${out ? 'স্টক শেষ' : bnN(p.qty) + ' পিস'}</b>স্টকে আছে</div>`}</div>`
+    + `<div class="bar" style="margin-top:12px">${act}<button class="g2" data-a="spShare" data-id="${esc(p.id)}">শেয়ার</button></div>`
+    + tab
+    + `<small class="mut">স্টোরের রেটিং: ${sr ? sr.avg.toFixed(1) + ' ★ (' + bnN(sr.n) + ')' : 'এখনো রেটিং নেই'}</small>`
+    + (secsOf(p).length ? `<h2>বিবরণ</h2>${secsHtml(p)}` : '<p class="mut">বিস্তারিত এখনো লেখা হয়নি।</p>');
+}
+async function spShare(id) {
+  const p = SPROD[id];
+  const url = location.href.split('#')[0] + '#sp=' + encodeURIComponent(id);
+  if (navigator.share) {
+    try { await navigator.share({ title: p ? p.name : 'ORGET', text: p ? p.name + ' · ' + tk(unitPrice(p)) : '', url }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); alert('লিংক কপি হয়েছে'); }
+  catch (e) { prompt('এই লিংকটি কপি করুন', url); }
+}
+function spPicUp(id) {
+  const p = SPROD[id];
+  if (!p || !canStoreEdit(p.sid)) { alert('এই কাজের অনুমতি নেই'); return; }
+  pickFile(async file => {
+    let img;
+    try { img = await fileData(file, 800, .8); if (img.length > 200000) img = await fileData(file, 600, .7); }
+    catch (e) { alert('ছবিটি পড়া যায়নি, অন্য ছবি চেষ্টা করুন'); return; }
+    if (img.length > 200000) { alert('ছবিটি এখনও বড়। অন্য ছবি চেষ্টা করুন।'); return; }
+    try { await picWrite({ id, code: id }, 1, img); }
+    catch (e) { alert('ছবি রাখা যায়নি: ' + (e.message || e)); return; }
+    PIC_LOCAL[id + '|1'] = img; rr();
+  });
+}
+async function spCartAdd(pid) {
+  if (!isC() || !me) return;
+  const p = SPROD[pid];
+  if (!p || p.ec !== true) { alert('পণ্যটি এখন কার্টে যোগ করা যাবে না'); return; }
+  const r = 'carts/' + me.cid, key = 'sp:' + pid;
+  try { await FB.update(r, { ['items.' + key]: 1 }); }
+  catch (e) {
+    if (!e || e.code !== 'not-found') { alert('কার্টে যোগ হয়নি: ' + ((e && (e.code || e.message)) || '')); return; }
+    try { await FB.set(r, { items: { [key]: 1 } }); } catch (e2) { alert('কার্টে যোগ হয়নি: ' + (e2.code || e2.message)); return; }
+  }
+  alert('কার্টে যোগ হয়েছে');
+}
+function spCartOrder(ids) {
+  const todo = ids.map(k => k.slice(3)).filter(pid => SPROD[pid] && SPROD[pid].ec === true);
+  if (!todo.length) { alert('এই পণ্যগুলো এখন অর্ডারের জন্য নেই'); return; }
+  const tot = todo.reduce((a, pid) => a + unitPrice(SPROD[pid]), 0);
+  const bal = ECB ? (+ECB.b || 0) : 0;
+  if (bal < tot) { alert('কেডিট যথেষ্ট নেই'); return; }
+  const st = storeOf(SPROD[todo[0]].sid) || {};
+  const list = todo.map(pid => `${esc(SPROD[pid].name)} · ${tk(unitPrice(SPROD[pid]))}`).join('<br>');
+  crPinAsk(`${list}<br><b>মোট ${tk(tot)}</b> আপনার কেডিট থেকে কেটে "${esc(st.name || 'স্টোর')}"-এ অর্ডার দেওয়া হবে। পিন দিয়ে কনফার্ম করুন।`, pin => spCartPlace(todo, pin), '');
+}
+async function spCartPlace(todo, pin) {
+  const done = [];
+  let fail = null;
+  while (todo.length && !fail) {
+    const pid = todo[0];
+    try { done.push(await spPlace(pid, pin, true)); todo.shift(); await cartRm('sp:' + pid).catch(() => { }); }
+    catch (e) { fail = e; }
+  }
+  if (done.length) crReceiptDlg('স্টোর অর্ডার হয়েছে ✓', [['পণ্য', done.map(r => r.name).join(', ')], ['মোট', tk(done.reduce((a, r) => a + r.price, 0))], ['অর্ডার নম্বর', done.map(r => r.oid).join(', ')], ['সময়', crNowBn()], ['অবস্থা', 'স্টোর নিশ্চিত করা পর্যন্ত অপেক্ষমাণ']]);
+  if (fail) throw new Error((done.length ? bnN(done.length) + 'টি অর্ডার হয়েছে, বাকিগুলো হয়নি। ' : '') + (fail.message || fail));
+}
 const crDirect = {
   async creditSetPin({ pin, oldPin }) {
     const acc = crAcc(), cur = await FB.get('cpin/' + acc);
@@ -6438,8 +6530,19 @@ const A = {
   ppOpen: id => { view = { t: 'pp', id }; render(); scrollTo(0, 0); },
   cartOpen: () => { view = { t: 'cart' }; window.CSEL = {}; render(); scrollTo(0, 0); },
   cartAdd: id => cartAdd(id),
+  spCartAdd: id => spCartAdd(id),
+  spShare: id => spShare(id),
+  spPicUp: id => spPicUp(id),
   cartRm: id => cartRm(id),
-  cartTog: id => { window.CSEL = window.CSEL || {}; window.CSEL[id] = !window.CSEL[id]; render(); },
+  cartTog: id => {
+    window.CSEL = window.CSEL || {};
+    const on = !window.CSEL[id], cart = window.CARTD || {};
+    if (on) {
+      const other = Object.keys(window.CSEL).some(k => window.CSEL[k] && cart[k] && cartGrp(k) !== cartGrp(id));
+      if (other) { window.CMSG = CART_MIX_MSG; render(); return; }
+    }
+    window.CMSG = ''; window.CSEL[id] = on; render();
+  },
   cartOrderSel: () => cartOrderSel(),
   cartOrderAll: () => cartOrderAll(),
   catAll: id => { view = { t: 'catp', k: id }; render(); scrollTo(0, 0); },
@@ -6828,6 +6931,7 @@ const A = {
   sprodTog: id => sprodTog(id),
   sprodDel: id => sprodDel(id),
   spBuy: id => spBuyAsk(id),
+  spOpen: id => { view = { t: 'spp', id }; render(); scrollTo(0, 0); },
   spAct: arg => spAct(arg),
   spCancel: id => spCancel(id),
   spProb: id => spProb(id),
@@ -6876,7 +6980,7 @@ const A = {
   }),
   setPin: id => { const c = D.c.find(x => x.id == id); form('কাস্টমারের লগইন পিন', `<p class="mut">ইউজার আইডি: <b>${esc(c.loan)}</b></p>` + F('pin', 'নতুন ৪ সংখ্যার পিন', 'tel', '', 'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"'), async r => { if (!/^\d{4}$/.test(r.pin)) { alert('পিন ঠিক ৪টি সংখ্যা হতে হবে'); return false; } await setPinFor(c, r.pin); alert('পিন সেট হয়েছে। কাস্টমার আইডি ' + c.loan + ' ও এই পিন দিয়ে ঢুকতে পারবে।'); }); },
   moveOne: id => { const c = D.c.find(x => x.id == id); form('অফিসার বদলান', `<p class="mut">${esc(dn(c))} — এখন: ${esc(offName(c.officerId))}</p>` + S('to', 'নতুন অফিসার', offOpts(c.officerId)), async r => { await transfer([id], r.to || ''); }); },
-  addP: () => (!isA() && !can('padd')) ? alert('এই কাজের অনুমতি মালিক দেননি') : form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl').map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + secsFormHTML({}) + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; p.secs = secsFromForm(); p.desc = secsText(p.secs); wApply(p); D.p.push(p); save(); if (mainOwnerCtx()) propagateNew(p).catch(e => alert('অন্য শাখায় যোগ হয়নি: ' + (e.code || e.message))); view = { t: 'p', id: p.id }; render(); }),
+  addP: () => (!isA() && !can('padd')) ? alert('এই কাজের অনুমতি মালিক দেননি') : form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl' && (canonCat(k) === k || k == stockCat)).map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + secsFormHTML({}) + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; p.secs = secsFromForm(); p.desc = secsText(p.secs); wApply(p); D.p.push(p); save(); if (mainOwnerCtx()) propagateNew(p).catch(e => alert('অন্য শাখায় যোগ হয়নি: ' + (e.code || e.message))); view = { t: 'p', id: p.id }; render(); }),
   stock: id => { const p = D.p.find(x => x.id == id); if (!p) return; if (!isA() && !can('padd')) { alert('এই কাজের অনুমতি মালিক দেননি'); return; } const im = p.th || '';
     form('পণ্য সম্পাদনা', '<div class="hero" style="margin:0 0 10px">' + (im ? `<img class="ph" style="width:80px;height:80px" src="${esc(im)}" alt="">` : '<div class="ph" style="width:80px;height:80px;display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:11px">ছবি নেই</div>') + `<div class="bar" style="justify-content:center"><button type="button" class="g2" data-a="setProductPhoto" data-id="${esc(id)}">${im ? 'ছবি বদলান' : 'ছবি যোগ করুন'}</button></div></div>` + F('name', 'নাম', 'text', p.name, 'required') + F('code', 'পণ্যের কোড', 'text', p.code || '') + S('cat', 'ধরন', Object.entries(allCats()).map(([k, v]) => `<option value="${esc(k)}" ${k == p.cat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', p.buy, 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', p.sell, 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', p.offer || '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', p.dc || '', '') + FDCK(p.fd === true) + F('qty', 'বর্তমান স্টক (পিস)', 'number', p.qty, 'required') + F('add', 'নতুন মাল এলো (পিস, ঐচ্ছিক) — স্টকের সাথে যোগ হবে', 'number', '', 'min="0"') + secsFormHTML(p) + wFormHTML(p) + (mainOwnerCtx() ? S('scope', 'দাম কোথায় বদলাবে', '<option value="all">সব শাখায় (বিক্রয় ও ক্রয় মূল্য)</option><option value="one">শুধু এই শাখায়</option>') : ''), r => {
       const L = secsFromForm();
@@ -7006,7 +7110,7 @@ const A = {
   /* বিক্রির পাতা থেকে নতুন পণ্য: বিক্রির ফর্মের অবস্থা (কাস্টমার, ধরন, পণ্যের সারি) মনে রাখা হয়, নতুন পণ্যটি সারিতে যোগ হয় */
   addPSale: () => { if (!isA() && !can('padd')) { alert('এই কাজের অনুমতি মালিক দেননি'); return; }
     const f = $('#sf'); if (f) SDRAFT = A.saleDraftRead(f);
-    form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl').map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + secsFormHTML({}) + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; p.secs = secsFromForm(); p.desc = secsText(p.secs); wApply(p); D.p.push(p); save(); if (SDRAFT) SDRAFT.rows.push({ kind: 'n', pid: p.id, qty: 1, price: '', pct: '' }); render(); }); },
+    form('নতুন পণ্য', F('name', 'পণ্যের নাম', 'text', '', 'required') + S('cat', 'ধরন', Object.entries(allCats()).filter(([k]) => k != 'tl' && (canonCat(k) === k || k == stockCat)).map(([k, v]) => `<option value="${esc(k)}" ${k == stockCat ? 'selected' : ''}>${esc(v)}</option>`).join('')) + (isA() ? F('buy', 'ক্রয়মূল্য (প্রতি পিস)', 'number', '', 'required') : '') + F('sell', 'বিক্রয়মূল্য', 'number', '', 'required') + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', '', '') + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', '', '') + FDCK(false) + F('qty', 'স্টকে কতটি', 'number', '1', 'required') + '<p class="mut">কোড নিজে থেকে বসবে। ছবি পরে পণ্যের প্রোফাইলে দিতে পারবেন।</p>' + secsFormHTML({}) + wFormHTML(null), r => { const q = Math.max(0, Math.round(+r.qty || 0)), p = { id: uid(), name: r.name, cat: r.cat, buy: isA() ? +r.buy : 0, sell: +r.sell, offer: +r.offer || 0, dc: +r.dc || 0, fd: !!r.fd, qty: q, bought: q, code: nextCode(), desc: '' }; p.secs = secsFromForm(); p.desc = secsText(p.secs); wApply(p); D.p.push(p); save(); if (SDRAFT) SDRAFT.rows.push({ kind: 'n', pid: p.id, qty: 1, price: '', pct: '' }); render(); }); },
   doSale: async f => { const cid = f.querySelector('[name=cid]').value;
     if (!cid) { alert('কাস্টমার বেছে নিন, অথবা নগদ ক্রেতা চাপুন'); return; }
     const walk = cid == 'walkin', typeSel = f.querySelector('[name=type]').value, cash = walk || typeSel != 'i';
