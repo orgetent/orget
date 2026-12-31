@@ -2193,19 +2193,22 @@ function sprodFrom(r) {
   const secs = secsFromForm();
   return { name, cat, buy, sell, offer, qty, secs, desc: secsText(secs) };
 }
+/* স্টোর পণ্যের কোড: sp-1, sp-2, sp-3 … (সব স্টোর মিলিয়ে সর্বোচ্চ নম্বরের পরের নম্বর) */
+const nextSpCode = () => { let n = 0; Object.values(SPROD).forEach(p => { const m = /^sp-(\d+)$/.exec((p && p.code) || ''); if (m) n = Math.max(n, +m[1]); }); return 'sp-' + (n + 1); };
 function sprodAddDlg(sid) {
   if (!canStoreEdit(sid)) { alert('এই কাজের অনুমতি নেই'); return; }
   form('নতুন পণ্য (স্টোর)', sprodFormHTML({}), async r => {
     const v = sprodFrom(r); if (typeof v == 'string') { alert(v); return false; }
     const id = 'SP' + uid();
-    await FB.set('sprods/' + id, { id, sid, ...v, ec: false, at: FB.stamp(), by: me.uid });
+    await FB.set('sprods/' + id, { id, sid, code: nextSpCode(), ...v, ec: false, at: FB.stamp(), by: me.uid });
   });
 }
 function sprodEditDlg(id) {
   const p = SPROD[id]; if (!p || !canStoreEdit(p.sid)) return;
   form('পণ্য সম্পাদনা', sprodFormHTML(p), async r => {
     const v = sprodFrom(r); if (typeof v == 'string') { alert(v); return false; }
-    await FB.update('sprods/' + id, { ...v, at: FB.stamp() });
+    /* আগের পণ্যে কোড না থাকলে সম্পাদনার সময় নতুন কোড বসবে (অন্য ডাটায় হাত নেই) */
+    await FB.update('sprods/' + id, { ...v, ...(p.code ? {} : { code: nextSpCode() }), at: FB.stamp() });
   });
 }
 function sprodQtyDlg(id) {
@@ -2408,7 +2411,7 @@ function sprodListHTML(sid, mine) {
     let bt = '';
     if (mine) bt = `<div class="bar"><button class="g2" data-a="sprodQty" data-id="${esc(p.id)}">স্টক বদলান</button><button class="g2" data-a="sprodEdit" data-id="${esc(p.id)}">সম্পাদনা</button><button class="g2" data-a="sprodTog" data-id="${esc(p.id)}">${p.ec ? 'ফিরিয়ে আনুন' : 'অরগেট ই-কমার্সে পাঠান'}</button><button class="g2" data-a="sprodDel" data-id="${esc(p.id)}">মুছুন</button></div>`;
     else if (canRate(sid)) bt = `<div class="bar">${p.ec === true ? `<button data-a="spBuy" data-id="${esc(p.id)}"${(+p.qty || 0) > 0 ? '' : ' disabled'}>${(+p.qty || 0) > 0 ? 'অর্ডার করুন' : 'স্টক নেই'}</button>` : ''}<button class="g2" data-a="prateDlg" data-id="${esc(p.id)}">রেটিং ও রিভিউ দিন</button></div>`;
-    return `<div class="k" style="margin:6px 0;text-align:left"><div><b>${esc(p.name || '')}</b> · ${price}</div><small class="mut">স্টক: ${bnN(p.qty)}${mine ? ' · কেনা: ' + tk(p.buy) + (p.ec ? ' · ই-কমার্সে পাঠানো' : ' · এখনো পাঠানো হয়নি') : ''} · ${prTxt}</small>${revs ? '<div>' + revs + '</div>' : ''}${bt}</div>`;
+    return `<div class="k" style="margin:6px 0;text-align:left"><div><b>${esc(p.name || '')}</b>${p.code ? ` <small class="mut">(${esc(p.code)})</small>` : ''} · ${price}</div><small class="mut">স্টক: ${bnN(p.qty)}${mine ? ' · কেনা: ' + tk(p.buy) + (p.ec ? ' · ই-কমার্সে পাঠানো' : ' · এখনো পাঠানো হয়নি') : ''} · ${prTxt}</small>${revs ? '<div>' + revs + '</div>' : ''}${bt}</div>`;
   }).join('')).join('');
 }
 function storeTabBody(id, mine) {
@@ -4046,7 +4049,8 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 /* কাস্টমার হোম: স্টোরের পণ্য (মালিক "ই-কমার্সে পাঠান" করলে), নিচে স্টোরের নাম; কিনতে স্টোর পাতায় যান */
 const spCard = p => {
   const price = p.offer != null ? `<s class="mut">${tk(p.sell)}</s> ${tk(p.offer)}` : tk(p.sell);
-  return `<div class="pc" data-a="spOpen" data-id="${esc(p.id)}"><div><b>${esc(p.name || '')}</b></div><div>${price}</div></div>`;
+  const im = picTag({ id: p.id, code: p.id }, 1, 'pci', p.name || '') || '<div class="pci noimg">ছবি নেই</div>';
+  return `<div class="pc" data-a="spOpen" data-id="${esc(p.id)}"><div class="pim">${im}</div><div class="pn">${esc(p.name || '')}</div><div class="pp">${price}</div></div>`;
 };
 function storeHomeHTML(q) {
   const L = Object.values(SPROD).filter(p => p && p.ec === true && (+p.qty || 0) > 0 && storeOf(p.sid) && storeOf(p.sid).on !== false && pMatch(p, q));
@@ -5951,12 +5955,12 @@ function spPV() {
   if (p.ec !== true) return back + empty('পণ্যটি এখন হোম পেজে নেই।');
   const s = storeOf(p.sid) || {}, sr = storeRating(p.sid);
   const sell = +p.sell || 0, out = !(+p.qty > 0), canBuy = isC() && p.sid != me.cid;
-  const img = picTag({ id: p.id, code: p.id }, 1, 'ph', p.name, 'width:100%;max-height:300px;object-fit:contain;border-radius:14px');
+  const imgs = [1, 2, 3, 4, 5].map(n => picTag({ id: p.id, code: p.id }, n, '', p.name)).filter(Boolean);
   const act = canBuy ? `<button data-a="spBuy" data-id="${esc(p.id)}"${out ? ' disabled' : ''}>${out ? 'স্টক নেই' : 'অর্ডার করুন'}</button><button class="g2" data-a="spCartAdd" data-id="${esc(p.id)}">কার্টে যোগ করুন</button>` : '';
-  const picBtn = canStoreEdit(p.sid) ? `<div class="bar"><button class="g2" data-a="spPicUp" data-id="${esc(p.id)}">ছবি বদলান</button></div>` : '';
+  const picBtn = canStoreEdit(p.sid) ? `<div class="bar"><button class="g2" data-a="spPicMgr" data-id="${esc(p.id)}">ছবি ব্যবস্থাপনা (${bnN(imgs.length)}/${bnN(5)})</button></div>` : '';
   const tab = `<div data-a="storeOpen" data-id="${esc(p.sid)}" role="button" tabindex="0" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding:16px 18px;border-radius:14px;background:var(--ac2);color:var(--ac);font-size:20px;font-weight:700;cursor:pointer"><span>${esc(s.name || 'স্টোর')}</span><span aria-hidden="true" style="font-size:26px;line-height:1">›</span></div>`;
   return back
-    + `<div class="ppsl">${img || '<p class="mut">ছবি নেই</p>'}</div>` + picBtn
+    + (imgs.length ? `<div class="ppsl">${imgs.join('')}</div>` : '<p class="mut">ছবি নেই</p>') + picBtn
     + `<h2>${esc(p.name || '')}</h2><small class="mut">${esc(catName(p.cat))}${p.code ? ' · কোড ' + esc(p.code) : ''}</small>`
     + `<div class="g"><div class="k">${hasOffer(p) ? `<b>${tk(p.offer)}</b>অফার মূল্য · বাঁচলো ${tk(sell - (+p.offer))}<br><s class="mut">${tk(sell)}</s>` : `<b>${tk(sell)}</b>দাম`}</div><div class="k"><b>${bnN(+p.sold || 0)} পিস</b>বিক্রি হয়েছে</div>${canBuy ? '' : `<div class="k"><b class="${out ? 'bad' : 'ok'}">${out ? 'স্টক শেষ' : bnN(p.qty) + ' পিস'}</b>স্টকে আছে</div>`}</div>`
     + `<div class="bar" style="margin-top:12px">${act}<button class="g2" data-a="spShare" data-id="${esc(p.id)}">শেয়ার</button></div>`
@@ -5974,18 +5978,39 @@ async function spShare(id) {
   try { await navigator.clipboard.writeText(url); alert('লিংক কপি হয়েছে'); }
   catch (e) { prompt('এই লিংকটি কপি করুন', url); }
 }
-function spPicUp(id) {
+/* স্টোর পণ্যের ছবি (সর্বোচ্চ ৫টি): ফাইলের নাম পণ্যের আইডি দিয়ে (আগের ছবিগুলো ঠিক থাকবে) */
+function spPicMgr(id) {
   const p = SPROD[id];
+  if (!p || !canStoreEdit(p.sid)) { alert('এই কাজের অনুমতি নেই'); return; }
+  const pp = { id: p.id, code: p.id }, cells = [];
+  for (let n = 1; n <= PIC_MAX; n++) {
+    const k = esc(p.id + '|' + n);
+    cells.push(`<div style="display:flex;flex-direction:column;gap:6px;align-items:center"><div style="width:100%;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:var(--ac2);display:flex;align-items:center;justify-content:center">${picTag(pp, n, '', 'ছবি ' + n, 'width:100%;height:100%;object-fit:cover') || '<small class="mut">খালি</small>'}</div><small>ছবি ${bnN(n)}${n === 1 ? ' (মূল)' : ''}</small><div style="display:flex;gap:4px"><button type="button" class="g2" data-a="spPicUp" data-id="${k}">দিন / বদলান</button><button type="button" class="g2" data-a="spPicDel" data-id="${k}">মুছুন</button></div></div>`);
+  }
+  const d = $('#dlg');
+  d.innerHTML = `<div><h3>ছবি: ${esc(p.name || '')}${p.code ? ' (কোড ' + esc(p.code) + ')' : ''}</h3><p class="mut">৫টি পর্যন্ত ছবি। ১ নম্বর মূল ছবি, হোম পেজে এটাই দেখাবে।</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px">${cells.join('')}</div><div class="r"><button type="button" class="g2" data-a="picTokReset">টোকেন ভুলে যান</button><button type="button" data-a="x">বন্ধ</button></div></div>`;
+  if (!d.open) d.showModal();
+}
+async function spPicUp(arg) {
+  const [id, n] = String(arg).split('|'), slot = +n, p = SPROD[id];
   if (!p || !canStoreEdit(p.sid)) { alert('এই কাজের অনুমতি নেই'); return; }
   pickFile(async file => {
     let img;
     try { img = await fileData(file, 800, .8); if (img.length > 200000) img = await fileData(file, 600, .7); }
     catch (e) { alert('ছবিটি পড়া যায়নি, অন্য ছবি চেষ্টা করুন'); return; }
     if (img.length > 200000) { alert('ছবিটি এখনও বড়। অন্য ছবি চেষ্টা করুন।'); return; }
-    try { await picWrite({ id, code: id }, 1, img); }
+    try { await picWrite({ id, code: id }, slot, img); }
     catch (e) { alert('ছবি রাখা যায়নি: ' + (e.message || e)); return; }
-    PIC_LOCAL[id + '|1'] = img; rr();
+    PIC_LOCAL[id + '|' + slot] = img;
+    spPicMgr(id); rr();
   });
+}
+async function spPicDel(arg) {
+  const [id, n] = String(arg).split('|'), p = SPROD[id];
+  if (!p || !canStoreEdit(p.sid) || !confirm('এই ছবিটি মুছবেন?')) return;
+  try { await picRemove({ id, code: id }, +n); } catch (e) { alert('মোছা যায়নি: ' + (e.message || e)); return; }
+  PIC_LOCAL[id + '|' + n] = null;
+  spPicMgr(id); rr();
 }
 async function spCartAdd(pid) {
   if (!isC() || !me) return;
@@ -6535,7 +6560,9 @@ const A = {
   cartAdd: id => cartAdd(id),
   spCartAdd: id => spCartAdd(id),
   spShare: id => spShare(id),
-  spPicUp: id => spPicUp(id),
+  spPicUp: arg => spPicUp(arg),
+  spPicDel: arg => spPicDel(arg),
+  spPicMgr: id => spPicMgr(id),
   cartRm: id => cartRm(id),
   cartTog: id => {
     window.CSEL = window.CSEL || {};
