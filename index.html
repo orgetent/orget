@@ -403,9 +403,25 @@ const RCREDC = {};
 async function rndLoadCred() { if (window.__SHOP) return; const todo = RND.filter(x => x.st != 'verified'); await Promise.all(todo.map(async x => { try { if (x.next === 'done' && x.uname) { const c = await FB.get('creds/c_' + x.uname); RCREDC[x.id] = c.exists ? { b: +c.data.b || 0, ta: c.data.ta !== false } : null; } else { const c = await FB.get('creds/r_' + x.id); RCRED[x.id] = c.exists ? (+c.data.b || 0) : -1; } } catch (e) { if (x.next === 'done') RCREDC[x.id] = null; else RCRED[x.id] = undefined; } })); rr(); }
 const rndReady = x => x.st != 'verified' && rndMiss(x).length == 0;
 const rndWhen = t => t ? new Date(rndTs(t)).toLocaleString('bn-BD', { timeZone: 'Asia/Dhaka' }) : '—';
+/* র‍্যান্ডম ইউজার সার্চ: নাম, ইউজার নেম বা মোবাইল (বাংলা অঙ্কও চলবে) */
+let RNDQ = '';
+const rndDigits = s => String(s || '').replace(/[০-৯]/g, d => '০১২৩৪৫৬৭৮৯'.indexOf(d));
+const rndMatch = (x, q) => { if (!q) return true; const t = rndDigits(q).trim().toLowerCase(); return [x.name, x.uname, x.mob].some(v => rndDigits(v).toLowerCase().includes(t)); };
+const rndSearchBox = () => `<input id="rndQ" type="search" placeholder="নাম, ইউজার নেম বা মোবাইল নম্বর দিয়ে খুঁজুন" value="${esc(RNDQ)}" style="width:100%;margin:8px 0">`;
+const rndSearchRow = x => `<div class="it" data-a="rndOpen" data-id="${esc(x.id)}" style="cursor:pointer"><div style="flex:1"><b>${esc(x.name || '')}</b> <span class="mut">${esc(x.uname || '')}</span><br><span class="mut">${esc(x.mob || '')}</span></div>${rndBadge(x.st)}</div>`;
+function rndSearchHTML() {
+  const q = RNDQ.trim(), hits = RND.filter(x => !x.lid && rndMatch(x, q)).sort((a, b) => rndTs(b.ct) - rndTs(a.ct));
+  return `<p class="mut">${bnN(hits.length)} জন পাওয়া গেছে</p>` + (hits.slice(0, 60).map(rndSearchRow).join('') || '<p class="mut">কেউ পাওয়া যায়নি।</p>');
+}
+document.addEventListener('input', e => {
+  if (!e.target || e.target.id != 'rndQ') return;
+  RNDQ = e.target.value;
+  if (RNDQ.trim()) { const r = document.getElementById('rndRes'); if (r) r.innerHTML = rndSearchHTML(); }
+  else rr();
+});
 function rndV() {
   if (!rndCan()) return '<p class="mut">এই অংশ দেখার অনুমতি মালিক দেননি।</p>';
-  const list = RND.slice().sort((a, b) => rndTs(b.ct) - rndTs(a.ct));
+  const list = RND.filter(x => !x.lid).sort((a, b) => rndTs(b.ct) - rndTs(a.ct));
   const news = list.filter(x => x.st != 'verified' && !rndReady(x));
   const ready = list.filter(x => rndReady(x));
   const logs = list.slice().sort((a, b) => (b.lc || 0) - (a.lc || 0));
@@ -420,25 +436,98 @@ function rndV() {
       : (RNDT == 'new' ? `<span class="mut">বাকি: ${esc(rndMiss(x).join(', ') || 'ভেরিফাইয়ের অপেক্ষায়')}</span>` : (x.st == 'verified' ? `<span class="mut">ভেরিফাই: ${esc(rndWhen(x.at))}</span>` : ''));
     return `<div class="it" data-a="rndOpen" data-id="${esc(x.id)}" style="cursor:pointer"><div style="flex:1"><b>${esc(x.name || '')}</b> <span class="mut">${esc(x.uname || '')}</span><br><span class="mut">${esc(x.mob || '')}</span><br>${info}</div>${rndBadge(x.st)}</div>`;
   };
-  return `<h2>র‍্যান্ডম ইউজার</h2>${acc}${bar}${pick.map(row).join('') || '<p class="mut">এই তালিকায় এখন কেউ নেই।</p>'}`;
+  return `<h2>র‍্যান্ডম ইউজার</h2>${acc}${rndSearchBox()}<div id="rndRes">${RNDQ.trim() ? rndSearchHTML() : bar + (pick.map(row).join('') || '<p class="mut">এই তালিকায় এখন কেউ নেই।</p>')}</div>`;
 }
+/* র‍্যান্ডম ইউজারের প্রোফাইল: কাস্টমার প্রোফাইলের মতো সেকশন; লোন আইডি ও লেনদেন/কিস্তির অংশ নেই */
 function rndDetV(id) {
   const x = RND.find(r => r.id == id);
   if (!x) return '<p class="mut">এই ইউজার পাওয়া যায়নি।</p><button class="g2" data-a="rndBack">← ফিরে যান</button>';
   const img = (src, t) => src ? `<figure style="margin:0 0 10px"><img src="${src}" alt="" style="max-width:100%;border-radius:8px"><figcaption class="mut">${t}</figcaption></figure>` : '';
-  const row = (k, v) => `<div class="it" style="cursor:default"><span class="mut">${k}</span><span style="text-align:right">${esc(v || '—')}</span></div>`;
+  const row = (k, v) => `<div class="row"><span>${k}</span><b>${esc(v || '—')}</b></div>`;
+  const ab = 'display:inline-block;padding:8px 12px;border-radius:10px;background:var(--ac2);color:var(--ac);text-decoration:none;font-weight:600';
   const dup = RNDDUP[id] ? `<p class="bad">⚠ ${esc(RNDDUP[id])}</p>` : '';
   const isDone = x.next === 'done';
   const cr = window.__SHOP ? '' : isDone ? (RCREDC[id] === undefined ? '<p class="mut">ক্রেডিট যাচাই হচ্ছে…</p>' : RCREDC[id] === null ? '<p class="mut">ক্রেডিট হিসাব পাওয়া যায়নি</p>' : `<p>ক্রেডিট: ${tk(RCREDC[id].b)} · ট্রান্সফার ও অ্যাফিলিয়েট ${RCREDC[id].ta ? 'চালু' : 'বন্ধ (২০ ক্রেডিটে নিজে চালু করবে)'}</p>`) : (RCRED[id] === undefined ? '<p class="mut">ক্রেডিট যাচাই হচ্ছে…</p>' : RCRED[id] < 0 ? `<p class="mut">ক্রেডিট চালু নেই</p>${isA() ? `<button data-a="rndAct" data-id="${esc(id)}">ক্রেডিট চালু করুন</button><p class="mut">চালুর ২০ ফি অন্য ইউজার থেকে পেয়েছেন কিনা নিশ্চিত হয়ে চালু করুন।</p>` : ''}` : `<p>ক্রেডিট: ${tk(RCRED[id])}</p>`);
-  const why = rndMiss(x);
+  const miss = rndMiss(x), pct = Math.round((6 - miss.length) / 6 * 100);
   const act = x.st == 'verified'
     ? `<p>ভেরিফাই করেছেন: ${esc(x.by == 'owner' ? 'মালিক' : (STAFF.find(s => s.id == x.by) || {}).name || x.by || '')}</p><button class="g2" data-a="rndUnv" data-id="${esc(id)}">ভেরিফাই বাতিল করুন</button>`
-    : (why.length ? `<p class="bad">অসম্পূর্ণ: ${esc(why.join(', '))}</p><button disabled>ভেরিফাই করা যাবে না</button>` : `<button data-a="rndVer" data-id="${esc(id)}">ভেরিফাই করুন</button>`);
-  return `<h2>${esc(x.name || '')}</h2>${dup}${cr}
-    ${row('ইউজার নেম', x.uname)}${row('মোবাইল', x.mob)}${row('জেন্ডার', x.gen)}${row('রেফার', x.refer)}
-    ${row('ভোটার কার্ড (NID)', x.nid)}${row('স্থায়ী ঠিকানা', x.addr)}
-    <div style="margin:12px 0">${img(x.ph, 'প্রোফাইল ছবি')}${img(x.vc, 'ভেরিফিকেশন ছবি')}${img(x.vf, 'ভোটার কার্ড (সামনে)')}${img(x.vb, 'ভোটার কার্ড (পিছে)')}</div>
-    ${act}<br><button class="g2" data-a="rndBack" style="margin-top:10px">← ফিরে যান</button>`;
+    : (miss.length ? `<p class="bad">অসম্পূর্ণ: ${esc(miss.join(', '))}</p><button disabled>ভেরিফাই করা যাবে না</button>` : `<button data-a="rndVer" data-id="${esc(id)}">ভেরিফাই করুন</button>`);
+  const tel = x.mob ? `<a href="tel:${esc(x.mob)}" style="${ab}">📞 ${esc(x.mob)}</a>${waL(x.mob) ? `<a href="${esc(waL(x.mob))}" target="_blank" rel="noopener" style="${ab}">💬</a>` : ''}` : '';
+  const loanBlk = x.lid ? `<p><b>লোন আইডি: ${esc(x.lid)}</b> <small class="mut">কাস্টমার তালিকায় আছে</small></p>`
+    : (rndCan() ? (isDone ? `<div class="bar"><button data-a="rndLoan" data-id="${esc(id)}">লোন আইডি বসান</button></div><p class="mut">একবার বসলে বদলানো যাবে না। বসালে ইউজার কাস্টমার তালিকায় চলে যাবে।</p>` : '<p class="mut">তথ্য সম্পূর্ণ হলে লোন আইডি বসানো যাবে।</p>') : '');
+  const edBtn = rndCan() ? `<div class="bar"><button class="g2" data-a="rndEd" data-id="${esc(id)}">তথ্য এডিট করুন</button></div>` : '';
+  return `<div class="bar"><button class="g2" data-a="rndBack">← ফিরে যান</button></div>
+<div class="hero">${x.ph ? `<img class="ph" src="${esc(x.ph)}" alt="">` : '<div class="ph" style="display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:12px">ছবি নেই</div>'}<h2>${esc(x.name || '')}</h2><div>${rndBadge(x.st)}</div><small class="mut">ইউজার নেম ${esc(x.uname || '')}</small><div class="bar" style="justify-content:center;flex-wrap:wrap">${tel}</div></div>
+${dup}${cr}${loanBlk}
+<p><b>তথ্য ${bnN(pct)}% সম্পূর্ণ</b>${miss.length ? ` <small class="mut">বাকি: ${esc(miss.join(', '))}</small>` : ' ✓'}</p>
+<h2>কাস্টমারের তথ্য</h2>${row('নাম', x.name)}${row('ইউজার নেম', x.uname)}${row('জেন্ডার', x.gen)}${row('রেফার', x.refer)}${row('স্থায়ী ঠিকানা', x.addr)}
+<h2>📞 সবার নম্বর</h2>${x.mob ? callRow('মোবাইল', x.mob) : '<p class="mut">নম্বর নেই।</p>'}
+<h2>ভোটার কার্ড</h2>${row('NID নম্বর', x.nid)}<div style="margin:12px 0">${img(x.vf, 'ভোটার কার্ড (সামনে)')}${img(x.vb, 'ভোটার কার্ড (পিছনে)')}${img(x.vc, 'ভেরিফিকেশন ছবি')}</div>
+<h2>অস্থায়ী ঠিকানা</h2>${empty('অস্থায়ী ঠিকানা দেওয়া নেই।')}
+<h2>জামিনদার</h2><p class="mut">নেই</p>
+<h2>নমিনি</h2><p class="mut">নেই</p>
+<h2>📍 বাসার লোকেশন</h2><p class="mut">এখনো লোকেশন সেভ করা হয়নি।</p>
+<h2>🏠 ঠিকানা বদলের ইতিহাস</h2><p class="mut">কোনো নতুন ঠিকানা যোগ হয়নি।</p>
+<h2>👥 পরিবার, পরিচিত ও অন্যান্য যোগাযোগ</h2><p class="mut">কোনো যোগাযোগ যোগ হয়নি।</p>
+${act}${edBtn}`;
+}
+
+/* লোন আইডি বসানো: কাস্টমার শেল (customers/<uname>)-এ লোন, নম্বর-ইনডেক্স, লগইন ইনডেক্স একসাথে; তারপর লগইন পিন */
+async function rndLoanAssign(id, pin) {
+  if (!/^\d{4}$/.test(String(pin || ''))) { alert('পিন ঠিক ৪টি সংখ্যা হতে হবে'); return false; }
+  const x = RND.find(q => q.id == id);
+  if (!x || x.lid || x.next !== 'done' || !x.uname || !rndCan()) { alert('এই ইউজারের লোন আইডি বসানো যাবে না'); return false; }
+  if (offLine()) { alert('লোন আইডি বসাতে ইন্টারনেট লাগবে'); return false; }
+  const off = isA() ? '' : me.sid, mg = mgFor(off), cu = x.uname, nid = nidN(x.nid), phs = [phN(x.mob)].filter(Boolean);
+  let loan;
+  try {
+    loan = await FB.tx(async t => {
+      const rd = await t.get('randoms/' + id); if (!rd.exists || rd.data.lid) throw new Error('এই ইউজার আগে থেকেই কাস্টমার হয়েছে');
+      const cs = await t.get('customers/' + cu); if (!cs.exists || cs.data.loan) throw new Error('কাস্টমার রেকর্ড পাওয়া যায়নি বা লোন আইডি আগে থেকেই আছে');
+      const xi = await idxTx(t, nid, phs); if (xi.hit) throw { dup: xi.hit };
+      const cn = await t.get('cnt/loan'); let n = Math.max(loanFloor(), (cn.exists && cn.data.n) || 0, ...D.c.map(c => +c.loan || 0)) + 1;
+      while ((await t.get('loginIndex/' + n)).exists) n++;
+      const c = { ...cs.data, id: cu, loan: String(n), officerId: off, mg };
+      t.set('cnt/loan', { n });
+      t.set('customers/' + cu, c);
+      idxKeys(nid, phs).forEach(([p]) => { if (!xi.have[p]) t.set(p, idxDoc(c, me.name)); });
+      t.set('loginIndex/' + n, { v: 1, role: 'customer', cid: cu, mg, of: off });
+      t.set('randoms/' + id, { ...rd.data, lid: String(n), ed: [...(rd.data.ed || []), { at: Date.now(), by: mySid(), ch: [{ k: 'loan', o: '', n: String(n) }] }] });
+      return String(n);
+    });
+  } catch (e) {
+    if (e && e.dup) alert('এই ভোটার কার্ড বা মোবাইলে আগে থেকে কাস্টমার একাউন্ট আছে। লোন আইডি বসানো হয়নি।');
+    else alert('লোন আইডি বসানো যায়নি: ' + (e.code || e.message || e));
+    return false;
+  }
+  let pm = 'লগইন পিন সেট হয়েছে।';
+  try { await setPinFor({ id: cu, loan, name: x.name || '' }, pin); }
+  catch (e) { pm = 'লগইন পিন সেট হয়নি (' + (e.code || e.message) + ')। কাস্টমারের পাতা থেকে "লগইন পিন দিন" চাপুন।'; }
+  alert('নতুন লোন আইডি: ' + loan + '\n' + pm);
+  rr();
+  return true;
+}
+/* র‍্যান্ডম ইউজার এডিট: ইউজার নেম বদলায় না; প্রতিটি বদল "ed" তালিকায় (আগেরটা মুছে না) লেখা থাকে */
+async function rndSave(id, r) {
+  const x = RND.find(q => q.id == id); if (!x) return false;
+  const name = String(r.name || '').trim(), mob = phN(r.mob), gen = String(r.gen || ''), refer = String(r.refer || '').trim(), nid = nidN(r.nid), addr = String(r.addr || '').trim();
+  if (name.length < 3 || name.length > 80) { alert('নাম কমপক্ষে ৩ ও সর্বোচ্চ ৮০ অক্ষরের হতে হবে'); return false; }
+  if (!/^01[3-9]\d{8}$/.test(mob)) { alert('মোবাইল নম্বর সঠিক দিন'); return false; }
+  if (!['পুরুষ', 'মহিলা', 'অন্যান্য'].includes(gen)) { alert('জেন্ডার বেছে নিন'); return false; }
+  if (nid.length < 10 || nid.length > 17) { alert('ভোটার কার্ড নম্বর সঠিক দিন (১০ থেকে ১৭ সংখ্যা)'); return false; }
+  const nw = { name, mob, gen, refer, nid, addr }, ch = [];
+  for (const k of Object.keys(nw)) { const o = String(x[k] ?? ''); if (o !== String(nw[k])) ch.push({ k, o, n: String(nw[k]) }); }
+  if (!ch.length) { alert('কোনো বদল নেই'); return false; }
+  try {
+    if (ch.some(c => c.k == 'nid') && (await FB.get('nids/' + nid)).exists) { alert('এই ভোটার কার্ড নম্বরে আগে থেকে কাস্টমার একাউন্ট আছে। সেভ করা যাবে না।'); return false; }
+    if (ch.some(c => c.k == 'mob') && (await FB.get('mobs/' + mob)).exists) { alert('এই মোবাইল নম্বরে আগে থেকে কাস্টমার একাউন্ট আছে। সেভ করা যাবে না।'); return false; }
+  } catch (e) { alert('যাচাই করা যায়নি: ' + (e.code || e.message)); return false; }
+  try {
+    await FB.update('randoms/' + id, { ...nw, ed: [...(x.ed || []), { at: Date.now(), by: mySid(), ch }] });
+  } catch (e) { alert('সংরক্ষণ হয়নি: ' + (e.code || e.message)); return false; }
+  if (x.next === 'done' && x.uname) { try { await FB.update('customers/' + x.uname, { name, mob, nid, gen }); } catch (e) { } }
+  flash('তথ্য সংরক্ষণ হয়েছে ✓');
+  return true;
 }
 
 const mySid = () => isA() ? 'owner' : (me.sid || '');
@@ -1268,7 +1357,7 @@ const unreadCnt = () => { try { const c = D.c[0]; if (!c) return 0; const K = 'o
 const navC = T => T.map(([k, l]) => { const n = k == 'news' && !(tab == 'news' && !view) ? unreadCnt() + crUnread() : 0; return `<button data-a="tab" data-id="${esc(k)}" class="cn ${k == tab && !view ? 'on' : ''}"><span class="ic">${NAVI[k] || ''}${n ? `<i class="bd">${bnN(n)}</i>` : ''}</span><span>${l}</span></button>`; }).join('');
 const homeC = () => ecHomeC();
 /* অ্যাপের সংস্করণ নম্বর: প্রতিবার নতুন index.html দেওয়ার সময় এক বাড়াতে হবে। প্রোফাইলের একদম নিচে দেখায়। */
-const APP_BUILD = 5;
+const APP_BUILD = 9;
 const appBuildTag = () => `<p class="mut" style="text-align:center;margin:28px 0 8px;font-size:12px">${bnN(APP_BUILD)}</p>`;
 function custVC(k) {
   const c = D.c[0]; if (!c) return empty('লোড হচ্ছে…');
@@ -2442,8 +2531,9 @@ function storeV(id) {
   const pf = s.pic ? `<img src="${esc(s.pic)}" alt="" style="width:76px;height:76px;border-radius:50%;object-fit:cover;margin-top:-38px;border:3px solid #fff">` : '';
   const sr = storeRating(id), fl = folOf(id).length;
   const sbRow = mine ? `<div class="row"><span>স্টোর ব্যালেন্স</span><b>${tk2(((SBAL && SBAL.p) || 0) / 100)}</b></div>` : '';
+  const sbBtn = mine ? `<div class="bar"><button class="g2" data-a="sbalMove" data-id="${esc(id)}">মূল কেডিটে আনুন</button></div>` : '';
   const actRow = canRate(id) ? `<div class="bar"><button class="${iFollow(id) ? 'g2' : ''}" data-a="folTog" data-id="${esc(id)}">${iFollow(id) ? 'ফলো করছেন ✓' : 'ফলো করুন'}</button><button class="g2" data-a="srateDlg" data-id="${esc(id)}">স্টোরকে রেটিং দিন</button></div>` : '';
-  const head = back + cov + pf + `<h2>${esc(s.name || '')}</h2><div class="row"><span>রেটিং</span><b>${sr ? sr.avg.toFixed(1) + ' ★ (' + bnN(sr.n) + ')' : '—'}</b></div><div class="row"><span>ফলোয়ার</span><b>${bnN(fl)}</b></div>` + sbRow + actRow;
+  const head = back + cov + pf + `<h2>${esc(s.name || '')}</h2><div class="row"><span>রেটিং</span><b>${sr ? sr.avg.toFixed(1) + ' ★ (' + bnN(sr.n) + ')' : '—'}</b></div><div class="row"><span>ফলোয়ার</span><b>${bnN(fl)}</b></div>` + sbRow + sbBtn + actRow;
   if (!mine && !staff) return head + '<div id="storeBody">' + sprodListHTML(id, false) + '</div>';
   const edit = mine ? `<div class="bar"><button class="g2" data-a="storeName" data-id="${esc(id)}">স্টোরের নাম বদলান</button><button class="g2" data-a="storeImg" data-id="${esc(id)}|cover">কভার ছবি দিন / বদলান</button><button class="g2" data-a="storeImg" data-id="${esc(id)}|pic">প্রোফাইল ছবি দিন / বদলান</button></div>` : '';
   const tabs = `<div class="ctabs"><button class="${STORE_T == 'ord' ? '' : 'g2'}" data-a="storeTab" data-id="ord">অর্ডার</button><button class="${STORE_T == 'ret' ? '' : 'g2'}" data-a="storeTab" data-id="ret">রিটার্ন অর্ডার</button><button class="${STORE_T == 'st' ? '' : 'g2'}" data-a="storeTab" data-id="st">স্টোর</button></div>`;
@@ -3441,6 +3531,23 @@ function afBalHtml() {
     + `<p class="mut">মূল কেডিটে শুধু পূর্ণ টাকা যাবে। বাকি পয়সা ব্যালেন্সেই থাকবে।</p>`
     + `<div class="bar"><button data-a="affMove"${whole < 1 ? ' disabled' : ''}>মূল কেডিটে নিন</button></div>`
     + `<h2>ইতিহাস</h2>${hist || empty('এখনো কোনো লেনদেন নেই।')}`;
+}
+/* স্টোর ব্যালেন্স → মূল কেডিট (পিনসহ): affMoveForm-এর মতোই */
+function sbMoveForm(id) {
+  const s = storeOf(id);
+  if (!s || !me || !isC() || me.cid != id) { alert('এই কাজের অনুমতি নেই'); return; }
+  const whole = Math.floor(((SBAL && +SBAL.p) || 0) / 100);
+  if (whole < 1) { alert('আনার মতো পূর্ণ টাকা নেই। বাকি পয়সা স্টোর ব্যালেন্সে জমা থাকবে।'); return; }
+  crDlg('মূল কেডিটে আনুন', F('amt', 'পরিমাণ (৳)', 'number', '', `required min="1" max="${whole}" step="1"`), 'পরবর্তী', async (v, setMsg) => {
+    const amt = Math.floor(Number(v.amt));
+    if (!(amt >= 1)) { setMsg('পরিমাণ দিন।'); return false; }
+    if (amt > whole) { setMsg('স্টোর ব্যালেন্সে এত পূর্ণ টাকা নেই।'); return false; }
+    crPinAsk(`স্টোর ব্যালেন্স থেকে ${tk(amt)} আপনার মূল কেডিটে আনছেন। পিন দিয়ে কনফার্ম করুন।`, async pin => {
+      const res = await crCall('sbMoveToMain', { amount: amt, pin });
+      crReceiptDlg('মূল কেডিটে যোগ হয়েছে ✓', [['পরিমাণ', tk(amt)], ['সময়', crNowBn()], ['TRX ID', res.id]]);
+    }, '');
+    return false;
+  });
 }
 function affMoveForm() {
   if (AFB.st !== 'ready') return;
@@ -6112,6 +6219,24 @@ const crDirect = {
     ]);
     return { id, amount };
   },
+  /* স্টোর ব্যালেন্স থেকে মূল কেডিটে: শুধু পূর্ণ টাকা; বাকি পয়সা স্টোর ব্যালেন্সেই থাকে */
+  async sbMoveToMain({ amount, pin }) {
+    const acc = crAcc(), cid = me.cid;
+    if (!isC() || !cid) throw new Error('এই কাজের অনুমতি নেই।');
+    if (!(amount >= 1) || amount !== Math.floor(amount)) throw new Error('পূর্ণ টাকার পরিমাণ দিন।');
+    const p = await crVerifyPin(pin);
+    const sb = await FB.get('sbal/' + cid);
+    if (!sb.exists || (+sb.data.p || 0) < amount * 100) throw new Error('স্টোর ব্যালেন্স যথেষ্ট নেই।');
+    const sd = await FB.get('creds/' + acc);
+    if (!sd.exists) throw new Error('আপনার ক্রেডিট হিসাব চালু নেই।');
+    const id = crNewTrx();
+    await FB.batch([
+      { t: 'set', p: 'ctx/' + id, d: { id, k: 'sbmv', f: acc, t: acc, fl: sd.data.lid || '', tl: sd.data.lid || '', fn: 'স্টোর ব্যালেন্স', tn: sd.data.nm || '', a: amount, ref: '', by: me.uid, at: FB.stamp(), ph: p.h } },
+      { t: 'update', p: 'sbal/' + cid, d: { p: FB.incr(-amount * 100), lt: id } },
+      { t: 'update', p: 'creds/' + acc, d: { b: FB.incr(amount), lt: id } }
+    ]);
+    return { id, amount };
+  },
   async creditActivate({ pin }) {
     const acc = crAcc();
     if (!acc.startsWith('c_')) throw new Error('এই হিসাবে চালু করার দরকার নেই।');
@@ -6392,6 +6517,15 @@ const A = {
   },
   rndUnv: async id => { try { await FB.update('randoms/' + id, { st: 'pending', by: mySid(), at: FB.stamp() }); flash('ভেরিফাই বাতিল হয়েছে'); } catch (e) { alert('বাতিল করা যায়নি: ' + (e.code || e.message)); } render(); },
   rndAcc: async sid => { try { if (RGRANT[sid]) await FB.del('rgrant/' + sid); else await FB.set('rgrant/' + sid, { on: true, by: mySid(), at: FB.stamp() }); } catch (e) { alert('এক্সেস বদলানো যায়নি: ' + (e.code || e.message)); } rr(); },
+  rndEd: id => {
+    const x = RND.find(r => r.id == id); if (!x || !rndCan()) { alert('এই কাজের অনুমতি নেই'); return; }
+    form('র‍্যান্ডম ইউজার এডিট', `<p class="mut">ইউজার নেম: <b>${esc(x.uname || '')}</b> (এটা বদলানো যায় না)</p>` + F('name', 'নাম', 'text', x.name || '', 'required') + F('mob', 'মোবাইল নম্বর', 'tel', x.mob || '', 'required inputmode="numeric"') + S('gen', 'জেন্ডার', ['পুরুষ', 'মহিলা', 'অন্যান্য'].map(g => `<option value="${g}" ${g == x.gen ? 'selected' : ''}>${g}</option>`).join('')) + F('refer', 'রেফার', 'text', x.refer || '') + F('nid', 'ভোটার কার্ড (NID) নম্বর', 'text', x.nid || '', 'required inputmode="numeric"') + F('addr', 'স্থায়ী ঠিকানা', 'text', x.addr || ''), r => rndSave(id, r));
+  },
+  rndLoan: id => {
+    const x = RND.find(r => r.id == id); if (!x || !rndCan() || x.lid) { alert('এই কাজের অনুমতি নেই বা লোন আইডি আগে বসেছে'); return; }
+    if (x.next !== 'done') { alert('তথ্য সম্পূর্ণ হয়নি, আগে তথ্য সম্পূর্ণ হতে হবে'); return; }
+    form('লোন আইডি বসান', `<p><b>${esc(x.name || '')}</b> <span class="mut">(${esc(x.uname || '')})</span></p><p class="bad">একবার বসলে বদলানো যাবে না।</p>` + F('pin', 'কাস্টমারের লগইন পিন (৪ সংখ্যা)', 'tel', '', 'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"'), r => rndLoanAssign(id, r.pin));
+  },
   rndMeRef: async () => { try { const rd = await FB.get('randoms/' + me.uid); if (rd.exists) me = { ...me, ...rd.data }; } catch (e) { } render(); },
   rndMeOut: async () => { stop(); try { await FB.signOut(true); } catch (e) { } location.reload(); },
   openCat: k => { telCo = null; stockCat = k; sq = ''; render(); scrollTo(0, 0); },
@@ -6992,7 +7126,7 @@ const A = {
   folTog: id => folTog(id),
   srateDlg: id => srateDlg(id),
   prateDlg: id => prateDlg(id),
-  storeName: id => storeNameDlg(id), storeImg: arg => storeImgUp(arg), openW: k => wOpen(k), openS: id => { view = { t: 's', id }; render(); scrollTo(0, 0); },
+  storeName: id => storeNameDlg(id), storeImg: arg => storeImgUp(arg), sbalMove: id => sbMoveForm(id), openW: k => wOpen(k), openS: id => { view = { t: 's', id }; render(); scrollTo(0, 0); },
   logout: async () => { try { Object.keys(localStorage).filter(k => k.startsWith(LSP + CC_KEY)).forEach(k => localStorage.removeItem(k.slice(LSP.length))); } catch (e) { } stop(); try { await FB.signOut(true); } catch (e) { } location.reload(); },
 
   /* --- কাস্টমার --- */
