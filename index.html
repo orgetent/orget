@@ -1267,7 +1267,7 @@ const unreadCnt = () => { try { const c = D.c[0]; if (!c) return 0; const K = 'o
 const navC = T => T.map(([k, l]) => { const n = k == 'news' && !(tab == 'news' && !view) ? unreadCnt() + crUnread() : 0; return `<button data-a="tab" data-id="${esc(k)}" class="cn ${k == tab && !view ? 'on' : ''}"><span class="ic">${NAVI[k] || ''}${n ? `<i class="bd">${bnN(n)}</i>` : ''}</span><span>${l}</span></button>`; }).join('');
 const homeC = () => ecHomeC();
 /* অ্যাপের সংস্করণ নম্বর: প্রতিবার নতুন index.html দেওয়ার সময় এক বাড়াতে হবে। প্রোফাইলের একদম নিচে দেখায়। */
-const APP_BUILD = 1;
+const APP_BUILD = 2;
 const appBuildTag = () => `<p class="mut" style="text-align:center;margin:28px 0 8px;font-size:12px">${bnN(APP_BUILD)}</p>`;
 function custVC(k) {
   const c = D.c[0]; if (!c) return empty('লোড হচ্ছে…');
@@ -2409,7 +2409,7 @@ function sprodListHTML(sid, mine) {
     const prTxt = pr ? `${pr.avg.toFixed(1)} ★ (${bnN(pr.n)})` : 'এখনো রেটিং নেই';
     const revs = pr ? pr.L.filter(x => x.t).slice(-2).map(x => `<small class="mut">★${bnN(x.r)}: ${esc(x.t)}</small>`).join('<br>') : '';
     let bt = '';
-    if (mine) bt = `<div class="bar"><button class="g2" data-a="sprodQty" data-id="${esc(p.id)}">স্টক বদলান</button><button class="g2" data-a="sprodEdit" data-id="${esc(p.id)}">সম্পাদনা</button><button class="g2" data-a="sprodTog" data-id="${esc(p.id)}">${p.ec ? 'ফিরিয়ে আনুন' : 'অরগেট ই-কমার্সে পাঠান'}</button><button class="g2" data-a="sprodDel" data-id="${esc(p.id)}">মুছুন</button></div>`;
+    if (mine) bt = `<div class="bar"><button class="g2" data-a="sprodQty" data-id="${esc(p.id)}">স্টক বদলান</button><button class="g2" data-a="spPicMgr" data-id="${esc(p.id)}">ছবি (৫টি পর্যন্ত)</button><button class="g2" data-a="sprodEdit" data-id="${esc(p.id)}">সম্পাদনা</button><button class="g2" data-a="sprodTog" data-id="${esc(p.id)}">${p.ec ? 'ফিরিয়ে আনুন' : 'অরগেট ই-কমার্সে পাঠান'}</button><button class="g2" data-a="sprodDel" data-id="${esc(p.id)}">মুছুন</button></div>`;
     else if (canRate(sid)) bt = `<div class="bar">${p.ec === true ? `<button data-a="spBuy" data-id="${esc(p.id)}"${(+p.qty || 0) > 0 ? '' : ' disabled'}>${(+p.qty || 0) > 0 ? 'অর্ডার করুন' : 'স্টক নেই'}</button>` : ''}<button class="g2" data-a="prateDlg" data-id="${esc(p.id)}">রেটিং ও রিভিউ দিন</button></div>`;
     return `<div class="k" style="margin:6px 0;text-align:left"><div><b>${esc(p.name || '')}</b>${p.code ? ` <small class="mut">(${esc(p.code)})</small>` : ''} · ${price}</div><small class="mut">স্টক: ${bnN(p.qty)}${mine ? ' · কেনা: ' + tk(p.buy) + (p.ec ? ' · ই-কমার্সে পাঠানো' : ' · এখনো পাঠানো হয়নি') : ''} · ${prTxt}</small>${revs ? '<div>' + revs + '</div>' : ''}${bt}</div>`;
   }).join('')).join('');
