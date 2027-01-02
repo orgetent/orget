@@ -40,7 +40,7 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);b
 nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:12px 1px;font-size:13px}nav button.on{color:var(--ac);font-weight:700;box-shadow:inset 0 3px var(--ac)}
 nav button.cn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 1px 9px;font-size:12px;box-shadow:none}nav button.cn.on{box-shadow:none}nav button.cn .ic{position:relative;display:flex;align-items:center;justify-content:center;width:62px;height:30px;border-radius:15px}nav button.cn.on .ic{background:var(--ac2)}nav .bd{position:absolute;top:-4px;right:6px;min-width:17px;height:17px;border-radius:9px;background:var(--bad);color:#fff;font-size:10px;font-style:normal;display:flex;align-items:center;justify-content:center;padding:0 4px;font-weight:700}
 .hfr{height:calc(100vh - 250px);min-height:420px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}.hfr iframe{width:100%;height:100%;border:0}
-dialog{max-height:88vh;overflow:auto;border:0;border-radius:14px;width:min(92vw,440px);background:var(--card);color:var(--ink);padding:16px}dialog::backdrop{background:#0008}
+dialog{max-height:88vh;overflow:auto;border:0;border-radius:14px;width:min(92vw,440px);background:var(--card);color:var(--ink);padding:16px}dialog::backdrop{background:#0008}#mdrw{position:fixed;inset:0;z-index:60;pointer-events:none}#mdrw.on{pointer-events:auto}#mdrw .mbg{position:absolute;inset:0;background:#0008;opacity:0;transition:opacity .25s}#mdrw.on .mbg{opacity:1}#mdrw .mp{position:absolute;top:0;right:0;bottom:0;width:60%;box-sizing:border-box;background:var(--card);color:var(--ink);padding:14px 10px calc(14px + env(safe-area-inset-bottom,0px));overflow-y:auto;transform:translateX(100%);transition:transform .25s ease;border-radius:14px 0 0 14px;box-shadow:-4px 0 16px #0003}#mdrw.on .mp{transform:none}#mdrw .mhd{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:6px}#mdrw .mhd h3{font-size:14px;margin:0;word-break:break-word;min-width:0}#mdrw .mhd .g2{width:auto;padding:2px 9px;font-size:18px;line-height:1.2;flex:none}#mdrw .it{margin:6px 0;padding:8px 9px;gap:6px}#mdrw .it small{font-size:11px}#mbody{min-height:100%;display:flex;flex-direction:column}.mqr{margin-top:auto;flex:none;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.mqr .qrsvg{width:140px;height:140px;max-width:100%;border-radius:8px}.mqr p{margin:0;font-size:12px;color:var(--ink);line-height:1.5}
 .r{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 .docs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.docs figure{margin:0;font-size:12px;text-align:center}.docs img{width:100%;height:90px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -464,6 +464,7 @@ function rndDetV(id) {
   const loanBlk = x.lid ? `<p><b>লোন আইডি: ${esc(x.lid)}</b> <small class="mut">কাস্টমার তালিকায় আছে</small></p>`
     : (rndCan() ? (isDone ? `<div class="bar"><button data-a="rndLoan" data-id="${esc(id)}">লোন আইডি বসান</button></div><p class="mut">একবার বসলে বদলানো যাবে না। বসালে ইউজার কাস্টমার তালিকায় চলে যাবে।</p>` : '<p class="mut">তথ্য সম্পূর্ণ হলে লোন আইডি বসানো যাবে।</p>') : '');
   const stBox = (x.next === 'done' && x.uname) ? storeStaffBox({ id: x.uname }) : '';
+  const pcBtn = (isDone && x.uname && rndCan() && can('cedit')) ? `<div class="bar"><button class="g2" data-a="pcGen" data-id="${esc('c_' + x.uname)}">কোর্ড দিয়ে পিন রিসেটের কোর্ড বানান</button></div>` : '';
   const edBtn = rndCan() ? `<div class="bar"><button class="g2" data-a="rndEd" data-id="${esc(id)}">তথ্য এডিট করুন</button></div>` : '';
   return `<div class="bar"><button class="g2" data-a="rndBack">← ফিরে যান</button></div>
 <div class="hero">${x.ph ? `<img class="ph" src="${esc(x.ph)}" alt="">` : '<div class="ph" style="display:flex;align-items:center;justify-content:center;background:var(--ac2);color:var(--ac);font-size:12px">ছবি নেই</div>'}<h2>${esc(x.name || '')}</h2><div>${rndBadge(x.st)}</div><small class="mut">ইউজার নেম ${esc(x.uname || '')}</small><div class="bar" style="justify-content:center;flex-wrap:wrap">${tel}</div></div>
@@ -478,7 +479,7 @@ ${dup}${cr}${loanBlk}
 <h2>📍 বাসার লোকেশন</h2><p class="mut">এখনো লোকেশন সেভ করা হয়নি।</p>
 <h2>🏠 ঠিকানা বদলের ইতিহাস</h2><p class="mut">কোনো নতুন ঠিকানা যোগ হয়নি।</p>
 <h2>👥 পরিবার, পরিচিত ও অন্যান্য যোগাযোগ</h2><p class="mut">কোনো যোগাযোগ যোগ হয়নি।</p>
-${act}${stBox}${edBtn}`;
+${act}${stBox}${edBtn}${pcBtn}`;
 }
 
 /* লোন আইডি বসানো: কাস্টমার শেল (customers/<uname>)-এ লোন, নম্বর-ইনডেক্স, লগইন ইনডেক্স একসাথে; তারপর লগইন পিন */
@@ -734,7 +735,7 @@ const cdue = id => D.s.filter(s => s.cid == id).reduce((a, s) => a + due(s), 0);
 const ph0 = '<div class="ph" style="width:44px;height:44px;flex:none;background:var(--ac2);color:var(--ac);display:flex;align-items:center;justify-content:center;font-size:10px;cursor:default">নেই</div>';
 
 /* ---------- লগইন / চালু ---------- */
-const stop = () => { W.forEach(u => { try { u() } catch (e) { } }); W = []; CATW = false; CHS = []; CHP = []; CHM = null; AREQ = []; MACC = {}; try { chStop(); } catch (e) { } if (docUnsub) { docUnsub(); docUnsub = null; } loadedFor = null; };
+const stop = () => { W.forEach(u => { try { u() } catch (e) { } }); W = []; CATW = false; CRL_ON = false; CRL_F = []; CRL_T = []; CHS = []; CHP = []; CHM = null; AREQ = []; MACC = {}; try { chStop(); } catch (e) { } if (docUnsub) { docUnsub(); docUnsub = null; } loadedFor = null; };
 /* কাস্টমার PIN ভুল হলে লক: ৫ বার ভুল → ১ ঘণ্টা বন্ধ; তারপর আরও ৩ বার ভুল → স্থায়ী বন্ধ (স্টাফ PIN বদলালে খুলবে) */
 const CL_MAX = 5, CL_AFTER = 3, CL_HOUR = 3600000, CL_WRONG = ['auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/user-not-found'];
 const ACT_KEY = 'ogt_active_shop';
@@ -1366,7 +1367,7 @@ const unreadCnt = () => { try { const c = D.c[0]; if (!c) return 0; const K = 'o
 const navC = T => T.map(([k, l]) => { const n = k == 'news' && !(tab == 'news' && !view) ? unreadCnt() + crUnread() : 0; return `<button data-a="tab" data-id="${esc(k)}" class="cn ${k == tab && !view ? 'on' : ''}"><span class="ic">${NAVI[k] || ''}${n ? `<i class="bd">${bnN(n)}</i>` : ''}</span><span>${l}</span></button>`; }).join('');
 const homeC = () => ecHomeC();
 /* অ্যাপের সংস্করণ নম্বর: প্রতিবার নতুন index.html দেওয়ার সময় এক বাড়াতে হবে। প্রোফাইলের একদম নিচে দেখায়। */
-const APP_BUILD = 15;
+const APP_BUILD = 20;
 const appBuildTag = () => `<p class="mut" style="text-align:center;margin:28px 0 8px;font-size:12px">${bnN(APP_BUILD)}</p>`;
 function custVC(k) {
   const c = D.c[0]; if (!c) return empty('লোড হচ্ছে…');
@@ -2231,6 +2232,7 @@ function tabEd(c, dl) {
   if (o) { h += '<h3>লোকেশন</h3>' + geoList(c, true) + '<h3>ঠিকানার ইতিহাস</h3>' + listRev(c.ah || [], (a, i) => ahRowF(c, a, i, true), 'নেই') + '<h3>যোগাযোগ</h3>' + listRev(c.ct || [], (x, i) => ctRowF(c, x, i, true), 'নেই') + '<h3>দেখা করতে যাওয়ার নোট</h3>' + listRev(c.vn || [], (n, i) => vnRowF(c, n, i, true), 'নেই');
     const E = c.edl || []; h += '<h2>🕘 পরিবর্তনের ইতিহাস</h2>' + (E.length ? E.map((e, i) => [e, i]).reverse().slice(0, 15).map(([e, i]) => `<div class="it" style="cursor:default;display:block"><small>${geoDt(e.at)} · ${esc(e.bn || '—')}</small>${e.ch.map((x, j) => `<br>${esc(LBL[x.k] || x.k)}: <span class="mut">${esc(x.o || 'ফাঁকা')}</span> → <b>${esc(x.n || 'ফাঁকা')}</b> <button class="g2" data-a="edRestore" data-id="${id}|${i}|${j}">আগেরটা ফেরত</button>`).join('')}</div>`).join('') : '<p class="mut">কোনো পরিবর্তন লেখা নেই।</p>');
     h += `<div class="bar"><button class="g2" data-a="moveOne" data-id="${esc(id)}">অন্য অফিসারকে দিন</button><button class="g2" data-a="setPin" data-id="${esc(id)}">লগইন পিন দিন / বদলান</button></div><div class="bar"><button style="background:var(--bad)" data-a="delC" data-id="${esc(id)}">একাউন্ট মুছুন</button></div>`; }
+  h += '<h2>🔑 ক্রেডিট পিন</h2><div class="bar"><button class="g2" data-a="pcGen" data-id="' + esc('c_' + c.id) + '">কোর্ড দিয়ে পিন রিসেটের কোর্ড বানান</button></div>';
   return h;
 }
 const S0 = dl => dl.some(d => d.n == 'কাস্টমারের ছবি');
@@ -4218,6 +4220,8 @@ async function afPlace() {
   }, '');
 }
 let ORD_CTX = null;
+const MENU_QR = `<svg class="qrsvg" viewBox="0 0 41 41" width="168" height="168" shape-rendering="crispEdges" role="img" aria-label="অ্যাপ ডাউনলোড QR কোড"><rect width="41" height="41" fill="#fff"/><path fill="#000" d="M2 2h7v1h-7zM11 2h3v1h-3zM15 2h1v1h-1zM18 2h4v1h-4zM25 2h1v1h-1zM28 2h3v1h-3zM32 2h7v1h-7zM2 3h1v1h-1zM8 3h1v1h-1zM11 3h1v1h-1zM14 3h5v1h-5zM20 3h1v1h-1zM23 3h1v1h-1zM25 3h1v1h-1zM27 3h1v1h-1zM29 3h2v1h-2zM32 3h1v1h-1zM38 3h1v1h-1zM2 4h1v1h-1zM4 4h3v1h-3zM8 4h1v1h-1zM12 4h4v1h-4zM19 4h1v1h-1zM21 4h2v1h-2zM28 4h1v1h-1zM30 4h1v1h-1zM32 4h1v1h-1zM34 4h3v1h-3zM38 4h1v1h-1zM2 5h1v1h-1zM4 5h3v1h-3zM8 5h1v1h-1zM11 5h1v1h-1zM15 5h1v1h-1zM20 5h1v1h-1zM24 5h1v1h-1zM28 5h2v1h-2zM32 5h1v1h-1zM34 5h3v1h-3zM38 5h1v1h-1zM2 6h1v1h-1zM4 6h3v1h-3zM8 6h1v1h-1zM12 6h1v1h-1zM15 6h4v1h-4zM22 6h1v1h-1zM25 6h1v1h-1zM28 6h3v1h-3zM32 6h1v1h-1zM34 6h3v1h-3zM38 6h1v1h-1zM2 7h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1zM12 7h3v1h-3zM21 7h4v1h-4zM29 7h1v1h-1zM32 7h1v1h-1zM38 7h1v1h-1zM2 8h7v1h-7zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM24 8h1v1h-1zM26 8h1v1h-1zM28 8h1v1h-1zM30 8h1v1h-1zM32 8h7v1h-7zM11 9h1v1h-1zM14 9h3v1h-3zM19 9h2v1h-2zM22 9h5v1h-5zM28 9h1v1h-1zM2 10h1v1h-1zM5 10h1v1h-1zM7 10h2v1h-2zM10 10h3v1h-3zM16 10h3v1h-3zM23 10h1v1h-1zM25 10h2v1h-2zM28 10h2v1h-2zM31 10h1v1h-1zM33 10h1v1h-1zM2 11h3v1h-3zM6 11h1v1h-1zM12 11h2v1h-2zM15 11h1v1h-1zM17 11h4v1h-4zM26 11h1v1h-1zM31 11h3v1h-3zM36 11h1v1h-1zM38 11h1v1h-1zM3 12h1v1h-1zM6 12h4v1h-4zM11 12h1v1h-1zM13 12h3v1h-3zM17 12h1v1h-1zM19 12h3v1h-3zM23 12h2v1h-2zM31 12h8v1h-8zM3 13h3v1h-3zM7 13h1v1h-1zM10 13h3v1h-3zM15 13h2v1h-2zM18 13h1v1h-1zM21 13h1v1h-1zM23 13h1v1h-1zM26 13h2v1h-2zM30 13h3v1h-3zM34 13h1v1h-1zM2 14h4v1h-4zM8 14h2v1h-2zM12 14h4v1h-4zM17 14h1v1h-1zM19 14h1v1h-1zM23 14h1v1h-1zM27 14h1v1h-1zM29 14h4v1h-4zM35 14h1v1h-1zM37 14h2v1h-2zM3 15h1v1h-1zM6 15h1v1h-1zM9 15h2v1h-2zM14 15h2v1h-2zM19 15h1v1h-1zM21 15h3v1h-3zM26 15h2v1h-2zM30 15h4v1h-4zM36 15h3v1h-3zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h3v1h-3zM10 16h2v1h-2zM13 16h1v1h-1zM15 16h1v1h-1zM19 16h2v1h-2zM22 16h1v1h-1zM25 16h1v1h-1zM27 16h2v1h-2zM30 16h1v1h-1zM33 16h2v1h-2zM36 16h1v1h-1zM38 16h1v1h-1zM2 17h6v1h-6zM9 17h1v1h-1zM12 17h1v1h-1zM14 17h2v1h-2zM17 17h3v1h-3zM21 17h8v1h-8zM32 17h1v1h-1zM34 17h1v1h-1zM37 17h1v1h-1zM2 18h1v1h-1zM5 18h4v1h-4zM14 18h1v1h-1zM16 18h1v1h-1zM18 18h2v1h-2zM21 18h4v1h-4zM26 18h2v1h-2zM31 18h3v1h-3zM35 18h4v1h-4zM2 19h1v1h-1zM4 19h1v1h-1zM6 19h2v1h-2zM13 19h2v1h-2zM17 19h1v1h-1zM23 19h2v1h-2zM26 19h1v1h-1zM31 19h2v1h-2zM34 19h1v1h-1zM37 19h2v1h-2zM2 20h4v1h-4zM8 20h1v1h-1zM12 20h5v1h-5zM26 20h1v1h-1zM30 20h1v1h-1zM33 20h3v1h-3zM37 20h2v1h-2zM2 21h1v1h-1zM4 21h2v1h-2zM10 21h1v1h-1zM12 21h2v1h-2zM17 21h5v1h-5zM23 21h2v1h-2zM26 21h1v1h-1zM28 21h3v1h-3zM36 21h2v1h-2zM2 22h3v1h-3zM6 22h1v1h-1zM8 22h4v1h-4zM14 22h2v1h-2zM18 22h1v1h-1zM23 22h2v1h-2zM26 22h2v1h-2zM30 22h1v1h-1zM32 22h1v1h-1zM34 22h1v1h-1zM37 22h1v1h-1zM4 23h1v1h-1zM6 23h2v1h-2zM10 23h1v1h-1zM12 23h2v1h-2zM18 23h1v1h-1zM22 23h2v1h-2zM26 23h2v1h-2zM30 23h1v1h-1zM32 23h2v1h-2zM35 23h1v1h-1zM37 23h2v1h-2zM3 24h1v1h-1zM6 24h5v1h-5zM13 24h1v1h-1zM15 24h2v1h-2zM18 24h4v1h-4zM23 24h1v1h-1zM28 24h1v1h-1zM30 24h3v1h-3zM37 24h2v1h-2zM2 25h1v1h-1zM5 25h2v1h-2zM11 25h1v1h-1zM13 25h1v1h-1zM20 25h1v1h-1zM23 25h1v1h-1zM25 25h6v1h-6zM32 25h1v1h-1zM37 25h2v1h-2zM2 26h2v1h-2zM5 26h1v1h-1zM7 26h2v1h-2zM11 26h2v1h-2zM16 26h1v1h-1zM18 26h1v1h-1zM20 26h1v1h-1zM23 26h1v1h-1zM26 26h1v1h-1zM32 26h1v1h-1zM35 26h1v1h-1zM37 26h1v1h-1zM3 27h4v1h-4zM9 27h4v1h-4zM15 27h1v1h-1zM17 27h1v1h-1zM21 27h2v1h-2zM27 27h1v1h-1zM30 27h1v1h-1zM32 27h2v1h-2zM37 27h2v1h-2zM2 28h1v1h-1zM6 28h4v1h-4zM12 28h1v1h-1zM14 28h6v1h-6zM22 28h2v1h-2zM25 28h4v1h-4zM30 28h1v1h-1zM32 28h3v1h-3zM38 28h1v1h-1zM3 29h4v1h-4zM9 29h1v1h-1zM11 29h3v1h-3zM18 29h2v1h-2zM21 29h1v1h-1zM23 29h6v1h-6zM30 29h2v1h-2zM34 29h1v1h-1zM38 29h1v1h-1zM2 30h4v1h-4zM7 30h2v1h-2zM13 30h1v1h-1zM15 30h5v1h-5zM22 30h3v1h-3zM26 30h1v1h-1zM29 30h6v1h-6zM36 30h2v1h-2zM10 31h5v1h-5zM18 31h2v1h-2zM23 31h1v1h-1zM25 31h4v1h-4zM30 31h1v1h-1zM34 31h2v1h-2zM38 31h1v1h-1zM2 32h7v1h-7zM11 32h2v1h-2zM19 32h1v1h-1zM22 32h1v1h-1zM24 32h1v1h-1zM26 32h2v1h-2zM29 32h2v1h-2zM32 32h1v1h-1zM34 32h2v1h-2zM38 32h1v1h-1zM2 33h1v1h-1zM8 33h1v1h-1zM10 33h1v1h-1zM12 33h1v1h-1zM16 33h3v1h-3zM21 33h1v1h-1zM23 33h2v1h-2zM28 33h1v1h-1zM30 33h1v1h-1zM34 33h3v1h-3zM38 33h1v1h-1zM2 34h1v1h-1zM4 34h3v1h-3zM8 34h1v1h-1zM13 34h4v1h-4zM19 34h1v1h-1zM23 34h1v1h-1zM25 34h1v1h-1zM28 34h1v1h-1zM30 34h6v1h-6zM37 34h2v1h-2zM2 35h1v1h-1zM4 35h3v1h-3zM8 35h1v1h-1zM10 35h1v1h-1zM14 35h1v1h-1zM16 35h2v1h-2zM19 35h1v1h-1zM22 35h1v1h-1zM24 35h3v1h-3zM29 35h1v1h-1zM33 35h2v1h-2zM36 35h2v1h-2zM2 36h1v1h-1zM4 36h3v1h-3zM8 36h1v1h-1zM11 36h3v1h-3zM15 36h1v1h-1zM18 36h1v1h-1zM21 36h4v1h-4zM30 36h1v1h-1zM33 36h2v1h-2zM37 36h2v1h-2zM2 37h1v1h-1zM8 37h1v1h-1zM12 37h1v1h-1zM15 37h3v1h-3zM20 37h1v1h-1zM22 37h3v1h-3zM26 37h2v1h-2zM29 37h2v1h-2zM33 37h1v1h-1zM2 38h7v1h-7zM10 38h1v1h-1zM12 38h2v1h-2zM16 38h1v1h-1zM18 38h2v1h-2zM23 38h1v1h-1zM27 38h1v1h-1zM30 38h3v1h-3zM37 38h2v1h-2z"/></svg>`;
+const mqrHTML = () => `<div class="mqr">${MENU_QR}<p>অ্যাপ ডাউনলোড দিতে QR কোড স্ক্যান করুন।</p></div>`;
 const STORE_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/></svg>';
 /* আমার আপলাইন আছে কি না (tree-তে up) */
 async function ordMyUp() { try { const t = await FB.get('tree/' + me.cid); return t.exists && t.data.up ? String(t.data.up) : ''; } catch (e) { return ''; } }
@@ -5050,7 +5054,31 @@ async function crCustLoad() {
     const rec = r.exists ? await crRecsOf(acc, false) : [];
     crC = { st: 'ready', has: !!r.exists, bal: d.b || 0, pa: d.pa || 0, lid: d.lid || '', pl: !!d.pl, ps: !!d.ps, ta: d.ta !== false, rec, reveal: 0 };
   } catch (e) { crC = { st: 'ready', has: false, rec: [] }; }
+  crLive();
   render();
+}
+/* ক্রেডিট লাইভ: ব্যালেন্স (creds) ও লেনদেন (ctx) বদলালে সাথে সাথে স্ক্রিনে। শুধু ক্রেডিট পাতার জন্য; কিস্তি/সঞ্চয়/প্রোফাইল আগের মতো।
+   শোনা শুরু হয় ক্রেডিট পাতা লোড হওয়ার পর, একবার। stop() (লগআউট/বের হওয়া) এলে সব বন্ধ হয়। */
+var CRL_ON = false, CRL_F = [], CRL_T = [];
+function crLive() {
+  if (CRL_ON || !isC() || !me || !me.cid) return;
+  CRL_ON = true;
+  const acc = 'c_' + me.cid;
+  W.push(FB.watchDoc('creds/' + acc, d => {
+    if (!d || crC.st !== 'ready') return;
+    crC = { ...crC, has: true, bal: d.b || 0, pa: d.pa || 0, lid: d.lid || '', pl: !!d.pl, ps: !!d.ps, ta: d.ta !== false };
+    rr();
+  }, () => { }));
+  W.push(FB.watch('ctx', [['f', '==', acc]], docs => { CRL_F = docs; crLiveRec(); }, () => { }));
+  W.push(FB.watch('ctx', [['t', '==', acc]], docs => { CRL_T = docs; crLiveRec(); }, () => { }));
+}
+/* লেনদেনের তালিকা: crRecsOf-এর একই নিয়ম (আইডি মিলিয়ে বাদ, নতুন আগে, সর্বোচ্চ ৬০) */
+function crLiveRec() {
+  if (crC.st !== 'ready') return;
+  const seen = {};
+  const L = CRL_F.concat(CRL_T).filter(t => (seen[t.id] ? false : (seen[t.id] = 1)));
+  crC = { ...crC, rec: L.sort((x, y) => crMs(y.at) - crMs(x.at)).slice(0, 60) };
+  rr();
 }
 function crRecHtml(list) {
   const mine = crAcc();
@@ -5364,12 +5392,45 @@ function crsV() {
   const rec = crC.rec || [];
   return back + '<h2>ক্রেডিট স্টেটমেন্ট</h2>' + (rec.length ? crRecHtml(rec) : empty('এখনো কোনো ক্রেডিট লেনদেন নেই।'));
 }
+/* ---------- কোর্ড দিয়ে ক্রেডিট পিন রিসেট ----------
+   মালিক বা অনুমতিপ্রাপ্ত অফিসার কোর্ড বানায় (সার্ভার: ৩০ মিনিট, একবার, ৩ বার ভুলে বাতিল)।
+   কাস্টমার ⋮ → সেটিংস → কোর্ড দিয়ে পিন রিসেট করুন থেকে কোর্ড ও নতুন পিন দেয়; যাচাই সার্ভারে হয়। */
+function pcCodeDlg(code, exp) {
+  const d = $('#dlg');
+  d.innerHTML = `<h3>নতুন কোর্ড</h3><div style="font-size:34px;letter-spacing:8px;text-align:center;font-weight:700;margin:14px 0">${esc(code)}</div><p class="mut">মেয়াদ: ${ecTm(exp)} পর্যন্ত (৩০ মিনিট)। একবার ব্যবহার হবে। ৩ বার ভুল দিলে বাতিল হবে।</p><p class="mut">এই কোর্ড শুধু এখানে একবার দেখানো হবে। কাস্টমারকে জানিয়ে দিন।</p><div class="r"><button data-a="x">ঠিক আছে</button></div>`;
+  if (!d.open) d.showModal();
+}
+function pcGenDlg(acc) {
+  crDlg('নতুন কোর্ড বানান', '<p class="mut">আগের কোর্ড থাকলে তা বাতিল হবে।</p>', 'বানান', async () => {
+    const r = await storeApi('/pin-code', { acc: acc });
+    pcCodeDlg(r.code, r.exp);
+    return false;
+  });
+}
+function pcSuccessDlg() {
+  const d = $('#dlg');
+  d.innerHTML = `<h3 style="color:#16a34a">✓ সফল হয়েছে</h3><p>ক্রেডিট পিন বদলানো হয়েছে। এখন থেকে নতুন পিন দিন।</p><div class="r"><button data-a="x">ঠিক আছে</button></div>`;
+  if (!d.open) d.showModal();
+  crCustReload();
+}
+function pcResetDlg() {
+  crDlg('কোর্ড দিয়ে পিন রিসেট', '<p class="mut">হেল্পলাইনে যোগাযোগ করে কোর্ড সংগ্রহ করুন।</p>'
+    + F('code', 'কোর্ড (৪ সংখ্যা)', 'password', '', 'inputmode="numeric" maxlength="4" autocomplete="off" required')
+    + F('pin', 'নতুন পিন (৪ সংখ্যা)', 'password', '', 'inputmode="numeric" maxlength="4" autocomplete="off" required'), 'কনফার্ম', async (v, setMsg) => {
+    if (!/^[0-9]{4}$/.test(v.code || '')) { setMsg('কোর্ড ৪ সংখ্যার হতে হবে।'); return false; }
+    if (!/^[0-9]{4}$/.test(v.pin || '')) { setMsg('নতুন পিন ৪ সংখ্যার হতে হবে।'); return false; }
+    try { await storeApi('/pin-reset', { code: v.code, pin: v.pin }); }
+    catch (e) { setMsg(e.message || 'ব্যর্থ হয়েছে, আবার চেষ্টা করুন'); return false; }
+    pcSuccessDlg();
+    return false;
+  });
+}
 function crsetV() {
   const back = '<div class="bar"><button class="g2" data-a="crBack">← ফিরে যান</button></div>';
   if (crC.st !== 'ready') { if (crC.st === 'idle') crCustLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (!crC.has) return back + '<h2>সেটিংস</h2><p class="mut">ক্রেডিট হিসাব এখনো চালু হয়নি।</p>';
   if (crC.pl) return back + '<h2>সেটিংস</h2><p style="color:#dc2626">হিসাব লক। মালিকের সাথে যোগাযোগ করুন।</p>';
-  return back + '<h2>সেটিংস</h2><div class="bar"><button data-a="crcPin">' + (crC.ps ? 'ক্রেডিট পিন পরিবর্তন করুন' : 'ক্রেডিট পিন সেট করুন') + '</button></div>';
+  return back + '<h2>সেটিংস</h2><div class="bar"><button data-a="crcPin">' + (crC.ps ? 'ক্রেডিট পিন পরিবর্তন করুন' : 'ক্রেডিট পিন সেট করুন') + '</button></div><div class="bar"><button class="g2" data-a="pcReset">কোর্ড দিয়ে পিন রিসেট করুন</button></div>';
 }
 function crUnread() {
   try {
@@ -6449,7 +6510,7 @@ async function spOrdDlg(sto, pre) {
 const crDirect = {
   async creditSetPin({ pin, oldPin }) {
     const acc = crAcc(), cur = await FB.get('cpin/' + acc);
-    if (cur.exists) { if (!oldPin) throw new Error('পুরনো পিন দিন।'); await crVerifyPin(oldPin); }
+    if (cur.exists) { if (!oldPin) throw new Error('পুরনো পিন দিন।'); await storeApi('/pin-change', { oldPin, pin }); return { ok: true }; }
     const salt = crRand(16), h = await crHash(salt, pin);
     await FB.set('cpin/' + acc, { salt, h, at: FB.stamp() });
     await FB.update('creds/' + acc, { ps: true });
@@ -6941,6 +7002,8 @@ const A = {
   crcReveal: () => { if (crC.reveal && Date.now() < crC.reveal) return; crC.reveal = Date.now() + 10000; render(); setTimeout(() => { if (crC.reveal && Date.now() >= crC.reveal) { crC.reveal = 0; render(); } }, 10100); },
   crcTrf: () => { crTrOpen(); },
   crcPin: () => { A.x(); crPinForm(crC, crCustReload); },
+  pcReset: () => { A.x(); pcResetDlg(); },
+  pcGen: acc => pcGenDlg(acc),
   crStmt: () => { A.x(); view = { t: 'crs' }; render(); scrollTo(0, 0); },
   custSet: () => { A.x(); view = { t: 'crset' }; render(); scrollTo(0, 0); },
   crOpen: async () => { if (!CR_ON() || !canAct()) return; view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
@@ -7752,15 +7815,16 @@ const A = {
 
 
   /* --- মেনু (মালিক) --- */
-  menu: () => { const d = $('#dlg'); const it = (a, t, sm) => `<div class="it" data-a="${esc(a)}"><div>${t}${sm ? '<br><small>' + sm + '</small>' : ''}</div><div>›</div></div>`;
-    d.innerHTML = `<h3>${esc(me.name)} <span class="tag">${RL[me.role]}</span></h3>`
+  menu: () => { const d = $('#dlg'); if (d.open) d.close(); const it = (a, t, sm) => `<div class="it" data-a="${esc(a)}"><div>${t}${sm ? '<br><small>' + sm + '</small>' : ''}</div><div>›</div></div>`;
+    $('#mbody').innerHTML = `<div class="mhd"><h3>${esc(me.name)} <span class="tag">${RL[me.role]}</span></h3><button class="g2" data-a="mClose" aria-label="বন্ধ">×</button></div>`
       + (isC() ? it('mRef', 'রিফ্রেশ', 'নতুন কিস্তি ও খবর আনুন') + (CR_ON() ? it('crStmt', 'ক্রেডিট স্টেটমেন্ট') + it('custSet', 'সেটিংস') : '') : it('mRef', 'আপডেট', 'সার্ভার থেকে নতুন ডাটা আনুন'))
       + (isA() ? it('ecS', '🛒 ই-কমার্স সেটিং', 'পণ্য অর্ডার ও অর্ডার গ্রহণের এক্সেস') : ECME ? it('ecS', '🛒 ই-কমার্স অর্ডার', 'অর্ডার গ্রহণ ও ডেলিভারি') : '')
       + (isA() ? it('afSet', 'অ্যাফিলিয়েট মার্কেটিং সেটিংস', 'চেইনের শতাংশ বসান (শুধু মালিক)') : '')
       + (isA() ? it('rsOpen', 'র‍্যান্ডম ইউজার সেটিংস', 'প্লেসমেন্ট স্লট তৈরি (শুধু মালিক)') : '')
       + (isA() ? it('accessPanel', '🔐 এক্সেস', 'ম্যানেজার ও অফিসার কোন কাজ করতে পারবেন') + it('mgSync', '🔁 কাঠামো মেলান', 'কাস্টমারের লগইন-তালিকায় ম্যানেজার ও অফিসার বসান (একবার চাপুন)') + it('areqPanel', 'অফিসারের আবেদন' + (AREQ.filter(x => x.st == 'p').length ? ' 🔴 ' + bnN(AREQ.filter(x => x.st == 'p').length) + 'টি নতুন' : ''), 'ম্যানেজারের পাঠানো নতুন অফিসারের আবেদন') + it('noticePanel', 'নোটিশ', 'কাস্টমারের লেনদেন পাতায় ছবি ও লেখা (৫টি পর্যন্ত)') + it('attQr', 'হাজিরা QR ও সময়', 'অফিসে টাঙানোর QR, অফিস শুরুর সময়') + it('staffPanel', 'স্টাফ ও লগইন', 'অফিসার ও ম্যানেজার যোগ, পাসওয়ার্ড বদল, অ্যাক্সেস বন্ধ') + it('transferPanel', 'কাস্টমার ট্রান্সফার', 'এক অফিসারের সব কাস্টমার আরেক অফিসারকে দিন') + it('bkPanel', 'ব্যাকআপ সিস্টেম', 'ডাটা সংরক্ষণ ও ফেরত বসানো') + it('fillNames', 'বিক্রির রেকর্ডে পণ্যের নাম বসান', 'পণ্য মোছার আগে একবার চালান') : '')
       + (isA() || isO() ? it('reqPanel', 'আবেদন' + (rqTodo().length ? ' 🔴 ' + bnN(rqTodo().length) + 'টি নতুন' : ''), 'বিস্তারিত দেখা ও একাউন্ট ট্রান্সফারের আবেদন') : '') + (isA() ? it('idxBuild', 'গোপন তালিকা তৈরি', 'NID ও মোবাইল মেলানোর তালিকা (পুরনো কাস্টমারদের জন্য একবার চালান)') : '') + (isA() ? it('cidxBuild', 'কাস্টমার সূচক মেলান', 'পুরনো কাস্টমারের NID ও মোবাইল নতুন একাউন্ট যাচাইয়ের জন্য একবার চালান') : '')
-      + ((isA() || (me.role == 'officer' && can('map'))) ? it('mapPanel', 'ম্যাপ', 'অফিস, কাস্টমারের পিন ও আপনার অবস্থান') : '') + (me.role == 'officer' ? it('attPanel', 'আমার হাজিরা', 'আজকের হাজিরা ও এই মাসের তালিকা') : '') + (!isA() && !isC() && me.role == 'officer' ? it('myProf', 'প্রোফাইল', 'আমার কালেকশন, হাতে থাকা টাকা ও মাসওয়ারি হিসাব') : '') + (canAct() ? it('loginPanel', 'লগইন তালিকা', 'কোন কাস্টমার কখন ও কতবার ঢুকেছে') : '') + it('mOut', 'বের হন', '') + '<div class="r"><button class="g2" data-a="x">বন্ধ</button></div>'; d.showModal(); },
+      + ((isA() || (me.role == 'officer' && can('map'))) ? it('mapPanel', 'ম্যাপ', 'অফিস, কাস্টমারের পিন ও আপনার অবস্থান') : '') + (me.role == 'officer' ? it('attPanel', 'আমার হাজিরা', 'আজকের হাজিরা ও এই মাসের তালিকা') : '') + (!isA() && !isC() && me.role == 'officer' ? it('myProf', 'প্রোফাইল', 'আমার কালেকশন, হাতে থাকা টাকা ও মাসওয়ারি হিসাব') : '') + (canAct() ? it('loginPanel', 'লগইন তালিকা', 'কোন কাস্টমার কখন ও কতবার ঢুকেছে') : '') + it('mOut', 'বের হন', '') + mqrHTML(); $('#mdrw').classList.add('on'); },
+  mClose: () => $('#mdrw').classList.remove('on'),
   staffPanel: () => { const d = $('#dlg'); d.innerHTML = `<h3>স্টাফ ও লগইন</h3><div class="bar"><button data-a="addStaff">নতুন স্টাফ যোগ করুন</button></div><p class="mut">অফিসারের নামে চাপ দিলে তার প্রোফাইল (কালেকশন ও হাতে থাকা টাকার হিসাব) দেখা যাবে।</p>` + (STAFF.length ? STAFF.map(s => `<div class="it" style="cursor:default"><div data-a="stfProf" data-id="${esc(s.id)}" style="cursor:pointer;flex:1">${esc(s.name)} <span class="tag">${RL[s.role]}</span> ›<br><small>আইডি: ${esc(s.loginId)}${s.active === false ? ' · <span class="bad">অ্যাক্সেস বন্ধ</span>' : ''}</small></div><div><button class="g2" data-a="resetStaff" data-id="${esc(s.id)}">${s.active === false ? 'চালু করুন' : 'পাসওয়ার্ড বদলান'}</button>${s.active === false ? '' : `<br><button class="g2" style="margin-top:4px" data-a="blockStaff" data-id="${esc(s.id)}">অ্যাক্সেস বন্ধ</button>`}${s.role == 'officer' && s.active !== false ? `<br><button class="g2" style="margin-top:4px" data-a="setMg" data-id="${esc(s.id)}">ম্যানেজার${s.mg ? ': ' + esc((STAFF.find(x => x.id == s.mg) || {}).name || '') : ''}</button>` : ''}</div></div>`).join('') : '<p class="mut">কোনো স্টাফ নেই।</p>') + `<div class="r"><button class="g2" data-a="menu">← পিছনে</button><button class="g2" data-a="x">বন্ধ</button></div>`; d.showModal(); },
   addStaff: () => form('নতুন স্টাফ', F('name', 'নাম', 'text', '', 'required') + S('role', 'ভূমিকা', '<option value="officer">অফিসার</option><option value="manager">ম্যানেজার</option>') + S('mg', 'কোন ম্যানেজারের নিচে (শুধু অফিসারের জন্য)', '<option value="">কেউ নয় (সরাসরি মালিকের নিচে)</option>' + managers().map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')) + F('lid', 'লগইন আইডি (ইংরেজি ছোট অক্ষর/সংখ্যা, অক্ষর দিয়ে শুরু, যেমন: rahim)', 'text', '', 'required pattern="[a-z][a-z0-9_.]{2,19}" autocapitalize="none"') + F('pw', 'পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)', 'text', '', 'required minlength="6"'), async r => {
     const id = normId(r.lid); if (!/^[a-z][a-z0-9_.]{2,19}$/.test(id)) { alert('আইডি ইংরেজি ছোট অক্ষরে, অক্ষর দিয়ে শুরু, ৩–২০ ঘর'); return false; }
@@ -7838,6 +7902,8 @@ async function importBackup(o, asg, accAll) {
   await FB.batch(ops); return n;
 }
 document.addEventListener('click', e => { const t = e.target.closest('[data-a]'); if (t && A[t.dataset.a]) A[t.dataset.a](t.dataset.id); });
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#mdrw .it')) $('#mdrw').classList.remove('on'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#mdrw').classList.contains('on')) $('#mdrw').classList.remove('on'); });
 if(document.readyState=='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 
 </script>
@@ -7868,7 +7934,7 @@ button.pgadd{aspect-ratio:1;display:flex;align-items:center;justify-content:cent
 <header><img class="lg" src="logo.jpg" alt="ORGET"><div class="bn"><b id="hbn">অরগেট এন্টারপ্রাইজ</b><small>নগদ ও কিস্তি বিক্রির হিসাব</small></div><div id="who"></div><button id="mnb" class="g2" style="padding:6px 12px;font-size:18px" hidden data-a="menu">⋮</button></header>
 <main id="m"></main><noscript><p>অরগেট এন্টারপ্রাইজ (ORGET Enterprise): নগদ ও কিস্তিতে ইলেকট্রনিকস, ফার্নিচার, মোবাইল, গেজেট। যোগাযোগ: 01632414646। সাইট দেখতে জাভাস্ক্রিপ্ট চালু করুন।</p></noscript>
 <nav id="nav" hidden></nav><button id="cafab" data-a="cartOpen" hidden aria-label="কার্ট">🛒<span></span></button><button id="chfab" data-a="chOpen" data-id="" hidden aria-label="চ্যাট">💬</button>
-<dialog id="dlg"></dialog><input type="file" id="file" accept="image/*" hidden><input type="file" id="file2" accept="application/json,.json" hidden>
+<dialog id="dlg"></dialog><div id="mdrw"><div class="mbg" data-a="mClose"></div><aside class="mp"><div id="mbody"></div></aside></div><input type="file" id="file" accept="image/*" hidden><input type="file" id="file2" accept="application/json,.json" hidden>
 <script>
 (function () {
   'use strict';
