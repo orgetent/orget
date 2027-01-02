@@ -1367,7 +1367,7 @@ const unreadCnt = () => { try { const c = D.c[0]; if (!c) return 0; const K = 'o
 const navC = T => T.map(([k, l]) => { const n = k == 'news' && !(tab == 'news' && !view) ? unreadCnt() + crUnread() : 0; return `<button data-a="tab" data-id="${esc(k)}" class="cn ${k == tab && !view ? 'on' : ''}"><span class="ic">${NAVI[k] || ''}${n ? `<i class="bd">${bnN(n)}</i>` : ''}</span><span>${l}</span></button>`; }).join('');
 const homeC = () => ecHomeC();
 /* অ্যাপের সংস্করণ নম্বর: প্রতিবার নতুন index.html দেওয়ার সময় এক বাড়াতে হবে। প্রোফাইলের একদম নিচে দেখায়। */
-const APP_BUILD = 20;
+const APP_BUILD = 21;
 const appBuildTag = () => `<p class="mut" style="text-align:center;margin:28px 0 8px;font-size:12px">${bnN(APP_BUILD)}</p>`;
 function custVC(k) {
   const c = D.c[0]; if (!c) return empty('লোড হচ্ছে…');
@@ -5429,7 +5429,7 @@ function crsetV() {
   const back = '<div class="bar"><button class="g2" data-a="crBack">← ফিরে যান</button></div>';
   if (crC.st !== 'ready') { if (crC.st === 'idle') crCustLoad(); return back + '<p class="mut">লোড হচ্ছে…</p>'; }
   if (!crC.has) return back + '<h2>সেটিংস</h2><p class="mut">ক্রেডিট হিসাব এখনো চালু হয়নি।</p>';
-  if (crC.pl) return back + '<h2>সেটিংস</h2><p style="color:#dc2626">হিসাব লক। মালিকের সাথে যোগাযোগ করুন।</p>';
+  if (crC.pl) return back + '<h2>সেটিংস</h2><p style="color:#dc2626">হিসাব লক। মালিকের সাথে যোগাযোগ করুন।</p><p class="mut">হেল্পলাইনে যোগাযোগ করে কোর্ড নিয়ে নিচের বাটনে হিসাব আনলক করুন।</p><div class="bar"><button class="g2" data-a="pcReset">কোর্ড দিয়ে পিন রিসেট করুন</button></div>';
   return back + '<h2>সেটিংস</h2><div class="bar"><button data-a="crcPin">' + (crC.ps ? 'ক্রেডিট পিন পরিবর্তন করুন' : 'ক্রেডিট পিন সেট করুন') + '</button></div><div class="bar"><button class="g2" data-a="pcReset">কোর্ড দিয়ে পিন রিসেট করুন</button></div>';
 }
 function crUnread() {
