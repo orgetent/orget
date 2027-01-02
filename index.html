@@ -940,7 +940,7 @@ function startWatch() {
   if (isA()) W.push(FB.watch('att', [['d', '==', dhkey()]], docs => { ATT.day = docs; rr(); }, () => { }));
   if (isO()) W.push(FB.watchDoc('att/' + dhkey() + '_' + sid, d => { ATT.me = d; rr(); }, () => { }));
   if (isO()) W.push(FB.watchDoc('spub/' + sid, d => { me.mg = (d && d.mg) || ''; }, () => { }));
-  if (isA()) ensureSordPool().catch(() => { });
+  if (isA()) { ensureSordPool().catch(() => { }); ensureSdlPool().catch(() => { }); }
   if (isA()) { W.push(FB.watch('orders', [], docs => { ECO = docs; rr(); }, () => { })); W.push(FB.watch('ecacc', [], docs => { ECA = {}; docs.forEach(d => ECA[d.id] = d); rr(); }, () => { })); }
   ntokSync();
   W.push(FB.watch('sprods', [], docs => { Object.keys(SPROD).forEach(k => delete SPROD[k]); docs.forEach(d => SPROD[d.id] = d); rr(); }, () => { }));
@@ -1366,7 +1366,7 @@ const unreadCnt = () => { try { const c = D.c[0]; if (!c) return 0; const K = 'o
 const navC = T => T.map(([k, l]) => { const n = k == 'news' && !(tab == 'news' && !view) ? unreadCnt() + crUnread() : 0; return `<button data-a="tab" data-id="${esc(k)}" class="cn ${k == tab && !view ? 'on' : ''}"><span class="ic">${NAVI[k] || ''}${n ? `<i class="bd">${bnN(n)}</i>` : ''}</span><span>${l}</span></button>`; }).join('');
 const homeC = () => ecHomeC();
 /* অ্যাপের সংস্করণ নম্বর: প্রতিবার নতুন index.html দেওয়ার সময় এক বাড়াতে হবে। প্রোফাইলের একদম নিচে দেখায়। */
-const APP_BUILD = 13;
+const APP_BUILD = 15;
 const appBuildTag = () => `<p class="mut" style="text-align:center;margin:28px 0 8px;font-size:12px">${bnN(APP_BUILD)}</p>`;
 function custVC(k) {
   const c = D.c[0]; if (!c) return empty('লোড হচ্ছে…');
@@ -2316,6 +2316,7 @@ function sprodFormHTML(p) {
     + F('buy', 'কেনা দাম (প্রতি পিস)', 'number', p.buy != null ? p.buy : '', 'required')
     + F('sell', 'বিক্রয় মূল্য', 'number', p.sell != null ? p.sell : '', 'required')
     + F('offer', 'অফার মূল্য (ঐচ্ছিক, খালি = অফার নেই)', 'number', p.offer != null ? p.offer : '', '')
+    + F('dc', 'ডেলিভারি চার্জ (ঐচ্ছিক, খালি = ফ্রি)', 'number', p.dc != null ? p.dc : '', '')
     + F('qty', 'স্টকে কতটি', 'number', p.qty != null ? p.qty : '1', 'required')
     + secsFormHTML(p);
 }
@@ -2327,8 +2328,10 @@ function sprodFrom(r) {
   if (!(buy >= 0) || !(sell > 0)) return 'কেনা দাম ও বিক্রয় মূল্য সঠিক দিন';
   if (offer != null && !(offer > 0 && offer < sell)) return 'অফার মূল্য বিক্রয় মূল্যের চেয়ে কম হতে হবে';
   if (!(qty >= 0)) return 'স্টক সঠিক দিন';
+  const dc = String(r.dc || '').trim() === '' ? 0 : +r.dc;
+  if (!(dc >= 0)) return 'ডেলিভারি চার্জ সঠিক দিন';
   const secs = secsFromForm();
-  return { name, cat, buy, sell, offer, qty, secs, desc: secsText(secs) };
+  return { name, cat, buy, sell, offer, dc, qty, secs, desc: secsText(secs) };
 }
 /* স্টোর পণ্যের কোড: sp-1, sp-2, sp-3 … (সব স্টোর মিলিয়ে সর্বোচ্চ নম্বরের পরের নম্বর) */
 const nextSpCode = () => { let n = 0; Object.values(SPROD).forEach(p => { const m = /^sp-(\d+)$/.exec((p && p.code) || ''); if (m) n = Math.max(n, +m[1]); }); return 'sp-' + (n + 1); };
@@ -2377,6 +2380,129 @@ async function storeApi(path, body) {
   if (!r.ok) throw new Error(j.error || ('সার্ভার ত্রুটি ' + r.status));
   return j;
 }
+/* ---------- স্টোর অর্ডার (মালিক + অনুমতিপ্রাপ্ত অফিসার): অর্ডার, কোম্পানির ইনকাম (শুধু মালিক), ডেলিভারি চার্জ ---------- */
+let ECS_T = 'm', SOD_T = 'pending', SOD_SUB = 'o', SOD_SSET_L = null, SOD_SSET_D = {}, SOD_POOL = null;
+const SOD_TABS = [['pending', 'অপেক্ষমাণ'], ['confirmed', 'নিশ্চিত'], ['packed', 'প্যাক হয়েছে'], ['way', 'পথে'], ['delivered', 'পৌঁছেছে'], ['cancelled', 'বাতিল']];
+const sodAll = () => Object.values(sordGet()).filter(o => o && o.id).sort((a, b) => crMs(b.at) - crMs(a.at));
+const tkPs = p => tkp(Math.floor((+p || 0) / 100), (+p || 0) % 100);
+function sodSectionV() {
+  if (SOD_SUB == 'i' && !isA()) SOD_SUB = 'o';
+  const subs = [['o', 'অর্ডার'], ['i', 'কোম্পানির ইনকাম'], ['d', 'ডেলিভারি চার্জ']].filter(([k]) => k !== 'i' || isA());
+  const bar = `<div class="ctabs">${subs.map(([k, l]) => `<button class="${SOD_SUB == k ? '' : 'g2'}" data-a="sodSub" data-id="${k}">${l}</button>`).join('')}</div>`;
+  if (SOD_SUB == 'i') return bar + sodIncomeV();
+  if (SOD_SUB == 'd') return bar + sodDelV();
+  return bar + sodOrdV();
+}
+function sodOrdV() {
+  const grp = {};
+  sodAll().forEach(o => { (grp[o.st] = grp[o.st] || []).push(o); });
+  const bar = `<div class="ctabs">${SOD_TABS.map(([k, l]) => `<button class="${SOD_T == k ? '' : 'g2'}" data-a="sodTab" data-id="${k}">${l} (${bnN((grp[k] || []).length)})</button>`).join('')}</div>`;
+  const list = grp[SOD_T] || [];
+  return bar + (list.length ? list.slice(0, 100).map(sodCard).join('') : empty('এই ধাপে কোনো স্টোর অর্ডার নেই।'));
+}
+function sodCard(o) {
+  const n = sordNext[o.st], dl = +o.dl || 0, oid = esc(o.id);
+  let btns = '';
+  if (o.st === 'pending') btns = `<button data-a="spAct" data-id="${esc(o.id + ':confirmed')}">অর্ডার গ্রহণ (নিশ্চিত)</button><button class="g2" data-a="spCancel" data-id="${oid}">বাতিল ও কেডিট ফেরত</button>`;
+  else if (n) btns = `<button data-a="spAct" data-id="${esc(o.id + ':' + n[0])}">${n[1]}</button>`;
+  btns += `<button class="g2" data-a="sodDet" data-id="${oid}">বিস্তারিত</button>`;
+  return ecRowBox(`<div><b>${esc(o.pn || '')}</b> · ${tk(o.pp)}${dl > 0 ? ' + ডেলিভারি ' + tk(dl) : ''} <span class="tag">${esc(sordLbl[o.st] || o.st)}</span></div>`
+    + `<small class="mut">কে অর্ডার দিয়েছে: ${esc(o.cn || '')} · ${esc(o.cph || '')}</small><br>`
+    + `<small class="mut">কোন স্টোর অর্ডার পেয়েছে: ${esc(o.sn || '')}</small><br>`
+    + `<small class="mut">${oid} · ${esc(ecTm(crMs(o.at)))}</small><div class="bar" style="margin-top:6px">${btns}</div>`);
+}
+async function sodLoadIncome() {
+  if (!isA()) return;
+  try { SOD_SSET_L = (await FB.getDocs('ssettle', [])).sort((a, b) => ((b.cf && b.cf.at) || 0) - ((a.cf && a.cf.at) || 0)); }
+  catch (e) { SOD_SSET_L = []; alert('ইনকাম লোড হয়নি: ' + (e.code || e.message)); }
+  rr();
+}
+function sodIncomeV() {
+  if (!isA()) return empty('এই পাতা শুধু মালিক দেখতে পারবেন।');
+  if (SOD_SSET_L === null) return '<p class="mut">লোড হচ্ছে…</p>';
+  const tot = SOD_SSET_L.reduce((a, s) => a + (+s.companyPaisa || 0), 0), all = sordGet();
+  const rows = SOD_SSET_L.map(s => {
+    const o = all[s.id] || {}, st = STORES[s.sid] || {};
+    return ecRowBox(`<div><b>${esc(o.pn || s.id)}</b> · কোম্পানির অংশ <b>${tkPs(s.companyPaisa)}</b></div>`
+      + `<small class="mut">${esc(s.id)} · ${esc(st.name || o.sn || '')} · ক্রেতা: ${esc(o.cn || '')}</small><br>`
+      + `<small class="mut">স্টোর কমিশনের কোম্পানি অংশ: ${tk(s.scoCo || 0)}</small>`);
+  }).join('');
+  return `<div class="k" style="margin:8px 0"><b>${tkPs(tot)}</b>মোট কোম্পানির ইনকাম</div>` + (rows || empty('এখনো কোনো ইনকাম নেই।'));
+}
+async function sodLoadPool() {
+  if (!isA()) return;
+  try { const p = await FB.get('creds/sdlpool'); SOD_POOL = p.exists ? { b: +p.data.b || 0, pa: +p.data.pa || 0 } : { b: 0, pa: 0 }; }
+  catch (e) { SOD_POOL = { b: 0, pa: 0 }; }
+  rr();
+}
+function sodDelV() {
+  const L = sodAll().filter(o => (+o.dl || 0) > 0);
+  const live = L.filter(o => o.st !== 'cancelled').reduce((a, o) => a + (+o.dl || 0), 0);
+  let head = '';
+  if (isA()) {
+    if (SOD_POOL === null) head = '<p class="mut">লোড হচ্ছে…</p>';
+    else head = `<div class="k" style="margin:8px 0"><b>${tkPs(SOD_POOL.b * 100 + SOD_POOL.pa)}</b>ডেলিভারি পুলে এখন আছে</div><div class="bar"><button data-a="sodTake">মূল কেডিটে নিন</button></div>`;
+  }
+  const rows = L.map(o => ecRowBox(`<div><b>${esc(o.pn || '')}</b> · ডেলিভারি <b>${tk(o.dl)}</b> <span class="tag">${esc(sordLbl[o.st] || o.st)}</span></div>`
+    + `<small class="mut">${esc(o.id)} · ${esc(o.sn || '')} · ${esc(o.cn || '')}</small><br>`
+    + `<small class="mut">${esc(ecTm(crMs(o.at)))}</small>`)).join('');
+  return head + `<div class="k" style="margin:8px 0"><b>${tk(live)}</b>এই অর্ডারগুলোর ডেলিভারি চার্জ (বাতিল বাদে)</div>` + (rows || empty('এখনো কোনো ডেলিভারি চার্জ নেই।'));
+}
+function sodTakeDlg() {
+  if (!isA()) return;
+  crDlg('ডেলিভারি পুল থেকে মূল কেডিটে নিন', `<p class="mut">ডেলিভারি পুলে আছে ${tkPs(SOD_POOL ? SOD_POOL.b * 100 + SOD_POOL.pa : 0)}। যত টাকা নেবেন লিখুন।</p>`
+    + F('amt', 'কত টাকা (পূর্ণ টাকা)', 'number', '', 'required min="1"')
+    + F('pin', 'পিন (৪ সংখ্যা)', 'password', '', 'inputmode="numeric" maxlength="4" autocomplete="off" required'), 'কনফার্ম', async (v, setMsg) => {
+    const amt = Math.round(+v.amt || 0);
+    if (!(amt > 0)) { setMsg('সঠিক টাকার পরিমাণ দিন।'); return false; }
+    if (!/^[0-9]{4}$/.test(v.pin || '')) { setMsg('পিন ৪ সংখ্যার হতে হবে।'); return false; }
+    const pl = await FB.get('creds/sdlpool');
+    if (!pl.exists || (+pl.data.b || 0) < amt) { setMsg('ডেলিভারি পুলে ব্যালেন্স যথেষ্ট নেই।'); return false; }
+    const p = await crVerifyPin(v.pin);
+    const id = crNewTrx();
+    await FB.batch([
+      { t: 'set', p: 'ctx/' + id, d: { id, k: 'sdlm', f: 'sdlpool', t: 's_owner', fl: 'SDL', tl: '0000', fn: 'ডেলিভারি চার্জ', tn: 'মালিক', a: amt, ref: '', by: me.uid, at: FB.stamp(), ph: p.h } },
+      { t: 'update', p: 'creds/sdlpool', d: { b: FB.incr(-amt), lt: id } },
+      { t: 'update', p: 'creds/s_owner', d: { b: FB.incr(amt), lt: id } }
+    ]);
+    SOD_POOL = null; sodLoadPool();
+  });
+}
+async function sodDetOpen(id) {
+  view = { t: 'sod', id }; render(); scrollTo(0, 0);
+  if (isA() && !(id in SOD_SSET_D)) {
+    try { const s = await FB.get('ssettle/' + id); SOD_SSET_D[id] = s.exists ? s.data : null; }
+    catch (e) { SOD_SSET_D[id] = null; }
+    rr();
+  }
+}
+function sodDetV() {
+  const back = '<div class="bar"><button class="g2" data-a="sodBack">← ফিরে যান</button></div>';
+  const o = sordGet()[view.id];
+  if (!o) return back + empty('অর্ডার পাওয়া যায়নি।');
+  const dl = +o.dl || 0, sd = storeOf(o.sid) || {};
+  const trk = (Array.isArray(o.trk) ? o.trk : []).map(t => `<div class="row"><span>${esc(sordLbl[t.s] || t.s)}</span><small class="mut">${esc(ecTm(crMs(t.at)))}${t.bn ? ' · ' + esc(t.bn) : ''}</small></div>`).join('');
+  let fin = '';
+  if (isA()) {
+    const s = SOD_SSET_D[o.id];
+    fin = s === undefined ? '<p class="mut">হিসাব লোড হচ্ছে…</p>' : s === null ? '<p class="mut">এখনো কনফার্মের হিসাব নেই।</p>'
+      : `<h2>হিসাব (শুধু মালিক)</h2><div class="row"><span>বিক্রয়</span><b>${tk(s.sale)}</b></div><div class="row"><span>কেনা দাম</span><b>${tk(s.cost)}</b></div><div class="row"><span>লাভ</span><b>${tk(s.profit)}</b></div><div class="row"><span>স্টোর কমিশন (কোম্পানি)</span><b>${tk(s.scoCo || 0)}</b></div><div class="row"><span>কোম্পানির মোট অংশ</span><b>${tkPs(s.companyPaisa)}</b></div>`;
+  }
+  return back + `<h2>${esc(o.pn || '')}</h2>`
+    + `<div class="row"><span>অর্ডার নম্বর</span><b>${esc(o.id)}</b></div>`
+    + `<div class="row"><span>অবস্থা</span><b>${esc(sordLbl[o.st] || o.st)}</b></div>`
+    + `<div class="row"><span>পণ্যের দাম</span><b>${tk(o.pp)}</b></div>`
+    + (dl > 0 ? `<div class="row"><span>ডেলিভারি চার্জ</span><b>${tk(dl)}</b></div>` : '')
+    + `<h2>কে অর্ডার দিয়েছে</h2><div class="row"><span>${esc(o.cn || '')}</span><b>${esc(o.cph || '')}</b></div><small class="mut">ডেলিভারি ঠিকানা: ${esc(o.caddr || '')}</small>`
+    + `<h2>কোন স্টোর</h2><div class="row"><span>${esc(o.sn || '')}</span></div>${sd.addr ? `<small class="mut">স্টোরের ঠিকানা: ${esc(sd.addr)}</small>` : ''}`
+    + `<h2>ধাপ</h2>${trk || empty('কোনো ধাপ নেই।')}`
+    + (o.prob ? `<p class="bad">সমস্যা: ${esc(o.prob.txt || '')}</p>` : '')
+    + fin;
+}
+async function ensureSdlPool() {
+  const d = await FB.get('creds/sdlpool');
+  if (!d.exists) await FB.set('creds/sdlpool', { b: 0, nm: 'স্টোর ডেলিভারি পুল', t: 'sdlpool', lt: '', opened: FB.stamp() });
+}
 async function ensureSordPool() {
   const d = await FB.get('creds/sordpool');
   if (!d.exists) await FB.set('creds/sordpool', { b: 0, nm: 'স্টোর অর্ডার পুল', t: 'sordpool', lt: '', opened: FB.stamp() });
@@ -2384,12 +2510,10 @@ async function ensureSordPool() {
 function spBuyAsk(pid) {
   const p = SPROD[pid], s = p && storeOf(p.sid);
   if (!p || !isC() || p.ec !== true || !(+p.qty > 0) || !s || s.on === false || p.sid == me.cid) return;
-  const price = p.offer != null ? +p.offer : +p.sell;
-  const bal = ECB ? (+ECB.b || 0) : 0;
-  if (bal < price) { alert('কেডিট যথেষ্ট নেই'); return; }
-  crPinAsk(`<b>${esc(p.name)}</b> · ${tk(price)} আপনার কেডিট থেকে কেটে "${esc(s.name || 'স্টোর')}"-এ অর্ডার দেওয়া হবে। পিন দিয়ে কনফার্ম করুন।`, pin => spPlace(pid, pin), '');
+  spOrderFlow([pid]);
 }
-async function spPlace(pid, pin, quiet) {
+async function spPlace(pid, pin, quiet, o) {
+  o = o || {}; const dl = +o.dl || 0;
   const c = (D.c || [])[0]; if (!c || !isC()) throw new Error('কাস্টমার তথ্য পাওয়া যায়নি।');
   const acc = 'c_' + me.cid;
   const cur = await FB.get('sprods/' + pid);
@@ -2398,24 +2522,29 @@ async function spPlace(pid, pin, quiet) {
   if (!st.exists || st.data.on === false) throw new Error('স্টোরটি এখন বন্ধ।');
   const price = cur.data.offer != null ? +cur.data.offer : +cur.data.sell;
   if ((+cur.data.buy || 0) > price) throw new Error('এই পণ্যের দাম কেনা দামের নিচে। স্টোর মালিককে জানান।');
+  if ((+cur.data.dc || 0) !== (+o.itemDc || 0)) throw new Error('ডেলিভারি চার্জ বদলে গেছে। আবার দেখুন।');
   const sd = await FB.get('creds/' + acc);
   if (!sd.exists) throw new Error('আপনার কেডিট হিসাব চালু নেই।');
-  if ((+sd.data.b || 0) < price) throw new Error('কেডিট যথেষ্ট নেই।');
+  if ((+sd.data.b || 0) < price + dl) throw new Error('কেডিট যথেষ্ট নেই।');
   const vp = await crVerifyPin(pin);
   const oid = 'S' + crNewTrx(), now = Date.now();
   const cph = (c.phones && c.phones[0]) || c.phone || '';
   try { await FB.batch([
-    { t: 'set', p: 'sorders/' + oid, d: { id: oid, cid: me.cid, cn: dn(c), cph, caddr: c.address || '', sid: cur.data.sid, sn: st.data.name || '', pid, pn: cur.data.name || '', pp: price, cost: +cur.data.buy || 0, qty: 1, st: 'pending', trk: [{ s: 'pending', at: now }], at: FB.stamp(), by: me.uid } },
+    { t: 'set', p: 'sorders/' + oid, d: { id: oid, cid: me.cid, cn: dn(c), cph, caddr: o.addr || c.address || '', sid: cur.data.sid, sn: st.data.name || '', pid, pn: cur.data.name || '', pp: price, dl, cost: +cur.data.buy || 0, qty: 1, st: 'pending', trk: [{ s: 'pending', at: now }], at: FB.stamp(), by: me.uid } },
     { t: 'set', p: 'ctx/' + oid, d: { id: oid, k: 'sord', f: acc, t: 'sordpool', fl: String(c.loan || ''), tl: 'SORD', fn: dn(c), tn: 'স্টোর অর্ডার কেডিট', a: price, ref: oid, by: me.uid, at: FB.stamp(), ph: vp.h } },
-    { t: 'update', p: 'creds/' + acc, d: { b: FB.incr(-price), lt: oid, pf: 0 } },
-    { t: 'update', p: 'creds/sordpool', d: { b: FB.incr(price), lt: oid } }
+    { t: 'update', p: 'creds/' + acc, d: { b: FB.incr(-(price + dl)), lt: oid, pf: 0 } },
+    { t: 'update', p: 'creds/sordpool', d: { b: FB.incr(price), lt: oid } },
+    ...(dl > 0 ? [
+      { t: 'set', p: 'ctx/D' + oid, d: { id: 'D' + oid, k: 'sdl', f: acc, t: 'sdlpool', fl: String(c.loan || ''), tl: 'SDL', fn: dn(c), tn: 'স্টোর ডেলিভারি চার্জ', a: dl, ref: oid, by: me.uid, at: FB.stamp(), ph: vp.h } },
+      { t: 'update', p: 'creds/sdlpool', d: { b: FB.incr(dl), lt: 'D' + oid } }
+    ] : [])
   ]); } catch (e) {
     // পুল ডকুমেন্ট না থাকলে ব্যাচ পুরোটা ব্যর্থ হয়, কিছুই লেখা হয় না
-    if (e && (e.code === 'not-found' || e.code === 'NOT_FOUND')) throw new Error('স্টোর অর্ডার পুল চালু নেই। মালিককে জানান।');
+    if (e && (e.code === 'not-found' || e.code === 'NOT_FOUND')) throw new Error('স্টোর অর্ডার বা ডেলিভারি পুল চালু নেই। মালিককে জানান।');
     throw e;
   }
-  if (!quiet) crReceiptDlg('স্টোর অর্ডার হয়েছে ✓', [['পণ্য', cur.data.name || ''], ['স্টোর', st.data.name || ''], ['দাম', tk(price)], ['অর্ডার নম্বর', oid], ['সময়', crNowBn()], ['অবস্থা', 'স্টোর নিশ্চিত করার অপেক্ষায়']]);
-  return { pid, oid, name: cur.data.name || '', price, st: st.data.name || '' };
+  if (!quiet) crReceiptDlg('স্টোর অর্ডার হয়েছে ✓', [['পণ্য', cur.data.name || ''], ['স্টোর', st.data.name || ''], ['মোট', tk(price + dl)], ['অর্ডার নম্বর', oid], ['সময়', crNowBn()], ['অবস্থা', 'স্টোর নিশ্চিত করার অপেক্ষায়']]);
+  return { pid, oid, name: cur.data.name || '', price: price + dl, st: st.data.name || '' };
 }
 async function spAct(arg) {
   const [oid, to] = String(arg).split(':');
@@ -4747,7 +4876,7 @@ function render() {
   { const dueB = isA() && !(BK && BK.last && (new Date() - new Date(BK.last + 'T00:00')) / 864e5 < 8); $('#mnb').textContent = (dueB || rqTodo().length || (isA() && AREQ.some(x => x.st == 'p'))) ? '⋮ 🔴' : '⋮'; }
   const want = (view && view.t == 'c') ? view.id : (isC() && tab == 'me' ? me.cid : null); if (want !== loadedFor && canViewDocs()) loadDocs(want);
   { const fr = isC() && tab == 'hm' && !view && $('#m .hfr iframe'); if (fr && fr.getAttribute('src') == HL) { trackLogin(); return; } }
-  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'spt' ? sptV() : view.t == 'spp' ? spPV() : view.t == 'store' ? storeV(view.id) : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'af' ? afV() : view.t == 'afset' ? afSetV() : view.t == 'affund' ? afFundsV() : view.t == 'rsset' ? rsV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
+  $('#m').innerHTML = view ? (view.t == 'rnd' ? rndDetV(view.id) : view.t == 'mc' ? mcV() : view.t == 'ca' ? caV() : view.t == 'rndL' ? rndPageV() : view.t == 'vp' ? vpV() : view.t == 'op' ? opV() : view.t == 'ecS' ? ecSV() : view.t == 'ecT' ? ecTV() : view.t == 'catp' ? catPageV() : view.t == 'cart' ? cartV() : view.t == 'spt' ? sptV() : view.t == 'spp' ? spPV() : view.t == 'store' ? storeV(view.id) : view.t == 'ord' ? ordV() : view.t == 'ordd' ? ordDV() : view.t == 'sod' ? sodDetV() : view.t == 'af' ? afV() : view.t == 'afset' ? afSetV() : view.t == 'affund' ? afFundsV() : view.t == 'rsset' ? rsV() : view.t == 'pp' ? ppV() : view.t == 'cr' ? crV() : view.t == 'crs' ? crsV() : view.t == 'crset' ? crsetV() : view.t == 'sv' ? svV() : view.t == 'nt' ? ntV() : view.t == 'sh' ? shV() : view.t == 'lp' ? lpV() : view.t == 'mh' ? mhV() : view.t == 'L' ? listV(view.k) : view.t == 'c' ? custV(view.id) : view.t == 'stl' ? stListV() : view.t == 'sp' ? stV(view.id) : view.t == 'p' ? prodV(view.id) : saleV(view.id)) : ({ home: () => isC() ? shopHome() : homeV(), c: custL, rnd: rndV, p: prodL, sh: shV, s: saleL, u: offL, r: colL, me: () => custVC('me'), tx: () => custVC('tx'), hm: homeC, news: newsV })[tab]();
   if (isC()) trackLogin();
   if (tab == 's' && !view) { const sf = document.getElementById('sf'); if (sf) sf.onsubmit = e => { e.preventDefault(); A.doSale(sf); }; gSaleNote(); A.saleTot(); } }
 /* ---------- ক্রেডিট (ORGET মূল শোরুম; মালিক/অফিসার/ম্যানেজার) ---------- */
@@ -5901,7 +6030,8 @@ function ecSV() {
   const back = '<div class="bar"><button class="g2" data-a="ecBack">← ফিরে যান</button></div>';
   const acc = isA() ? '<h2>এক্সেস</h2><p class="mut">যাকে এক্সেস দেবেন সে অর্ডার গ্রহণ করতে ও ডেলিভারির ব্যবস্থা করতে পারবে।</p>'
     + (STAFF.length ? STAFF.map(s => { const on = !!(ECA[s.id] && ECA[s.id].on); return `<div class="it" style="cursor:default"><div>${esc(s.name)} <span class="tag">${RL[s.role] || ''}</span></div><button class="${on ? 'g2' : ''}" data-a="ecTog" data-id="${esc(s.id)}">${on ? 'এক্সেস বন্ধ করুন' : 'এক্সেস দিন'}</button></div>`; }).join('') : empty('কোনো স্টাফ নেই।')) : '';
-  return back + '<h2>ই-কমার্স</h2>' + acc + '<h2>অর্ডার</h2>' + ordTabsV();
+  const tabs = `<div class="ctabs"><button class="${ECS_T == 'm' ? '' : 'g2'}" data-a="ecsTab" data-id="m">অর্ডার</button><button class="${ECS_T == 's' ? '' : 'g2'}" data-a="ecsTab" data-id="s">স্টোর অর্ডার</button></div>`;
+  return back + '<h2>ই-কমার্স</h2>' + acc + tabs + (ECS_T == 's' ? sodSectionV() : '<h2>অর্ডার</h2>' + ordTabsV());
 }
 /* স্টাফের এক্সেস থাকলে অর্ডার শুনবে; বন্ধ হলে বন্ধ */
 function ecWatchStaff() {
@@ -6227,23 +6357,94 @@ async function spCartAdd(pid) {
 function spCartOrder(ids) {
   const todo = ids.map(k => k.slice(3)).filter(pid => SPROD[pid] && SPROD[pid].ec === true);
   if (!todo.length) { alert('এই পণ্যগুলো এখন অর্ডারের জন্য নেই'); return; }
-  const tot = todo.reduce((a, pid) => a + unitPrice(SPROD[pid]), 0);
-  const bal = ECB ? (+ECB.b || 0) : 0;
-  if (bal < tot) { alert('কেডিট যথেষ্ট নেই'); return; }
-  const st = storeOf(SPROD[todo[0]].sid) || {};
-  const list = todo.map(pid => `${esc(SPROD[pid].name)} · ${tk(unitPrice(SPROD[pid]))}`).join('<br>');
-  crPinAsk(`${list}<br><b>মোট ${tk(tot)}</b> আপনার কেডিট থেকে কেটে "${esc(st.name || 'স্টোর')}"-এ অর্ডার দেওয়া হবে। পিন দিয়ে কনফার্ম করুন।`, pin => spCartPlace(todo, pin), '');
+  spOrderFlow(todo);
 }
-async function spCartPlace(todo, pin) {
+async function spCartPlace(todo, pin, plan) {
   const done = [];
   let fail = null;
   while (todo.length && !fail) {
     const pid = todo[0];
-    try { done.push(await spPlace(pid, pin, true)); todo.shift(); await cartRm('sp:' + pid).catch(() => { }); }
+    /* ডেলিভারি চার্জ: সবচেয়ে বেশি চার্জের পণ্যে একবার (মেইন অরগেটের নিয়ম) */
+    const o = { addr: plan.addr, dl: pid === plan.bigPid ? plan.dl : 0, itemDc: plan.dcs[pid] || 0 };
+    try { done.push(await spPlace(pid, pin, true, o)); todo.shift(); await cartRm('sp:' + pid).catch(() => { }); }
     catch (e) { fail = e; }
   }
   if (done.length) crReceiptDlg('স্টোর অর্ডার হয়েছে ✓', [['পণ্য', done.map(r => r.name).join(', ')], ['মোট', tk(done.reduce((a, r) => a + r.price, 0))], ['অর্ডার নম্বর', done.map(r => r.oid).join(', ')], ['সময়', crNowBn()], ['অবস্থা', 'স্টোর নিশ্চিত করা পর্যন্ত অপেক্ষমাণ']]);
   if (fail) throw new Error((done.length ? bnN(done.length) + 'টি অর্ডার হয়েছে, বাকিগুলো হয়নি। ' : '') + (fail.message || fail));
+}
+/* স্টোর অর্ডার ডায়ালগ (মেইন অরগেটের মতো): উপরে স্টোরের নাম ও আইকন;
+   ডেলিভারি মোডে ঠিকানা + চার্জ; স্টোর মোডে (আইকন) নিজে/আপলাইন, ঠিকানা-ছাড়া, চার্জ ০ */
+let SP_ORD = null;
+function spOrderFlow(todo) {
+  if (!isC() || !me) return;
+  SP_ORD = { todo: todo.slice() };
+  spOrdDlg(null, '');
+}
+function spPinAsk(todo, plan, total) {
+  const st = storeOf(SPROD[todo[0]].sid) || {};
+  const list = todo.map(pid => `${esc(SPROD[pid].name)} · ${tk(unitPrice(SPROD[pid]))}`).join('<br>');
+  crPinAsk(`${list}<br><b>মোট ${tk(total)}</b> আপনার কেডিট থেকে কেটে "${esc(st.name || 'স্টোর')}"-এ অর্ডার দেওয়া হবে। পিন দিয়ে কনফার্ম করুন।`, pin => spCartPlace(todo, pin, plan), '');
+}
+async function spOrdDlg(sto, pre) {
+  const todo = ((SP_ORD && SP_ORD.todo) || []).filter(pid => SPROD[pid] && SPROD[pid].ec === true && +SPROD[pid].qty > 0);
+  if (!todo.length) { alert('এই পণ্যগুলো এখন অর্ডারের জন্য নেই'); return; }
+  const items = todo.map(pid => SPROD[pid]);
+  const st = storeOf(items[0].sid) || {};
+  const sub = items.reduce((a, p) => a + unitPrice(p), 0);
+  const dl = sto ? 0 : Math.max(0, ...items.map(p => +p.dc || 0));
+  const save = items.reduce((a, p) => a + (hasOffer(p) ? p.sell - p.offer : 0), 0);
+  const total = sub + dl, bal = ECB ? (+ECB.b || 0) : 0;
+  const c = (D.c || [])[0] || {};
+  const dcs = {}; items.forEach((p, i) => { dcs[todo[i]] = +p.dc || 0; });
+  const bigPid = dl > 0 ? todo[items.findIndex(p => (+p.dc || 0) === dl)] : null;
+  const body = items.map(p => `<div class="row"><span>${esc(p.name)}</span><b>${tk(unitPrice(p))}</b></div>`).join('')
+    + (dl > 0 ? `<div class="row"><span>ডেলিভারি চার্জ</span><b>${tk(dl)}</b></div>` : '')
+    + `<div class="row"><span><b>মোট</b></span><b>${tk(total)}</b></div>`
+    + (save > 0 ? `<div class="row"><span>বাঁচবে</span><b class="ok">${tk(save)}</b></div>` : '');
+  if (bal < total) { crDlg('অর্ডার', body + `<p class="bad">কেডিট যথেষ্ট নেই (আর ${tk(total - bal)} লাগবে)</p>`, 'ঠিক আছে', async () => { }, ''); return; }
+  const ico = sto
+    ? `<button type="button" class="g2" data-a="spAddrMode" title="ডেলিভারি ঠিকানায় অর্ডার" style="width:auto;float:right;padding:4px 8px;display:inline-flex;align-items:center;background:var(--bg-accent);color:var(--text-accent)">${STORE_ICO}</button>`
+    : `<button type="button" class="g2" data-a="spStoreMode" title="স্টোর থেকে নেওয়া" style="width:auto;float:right;padding:4px 8px;display:inline-flex;align-items:center">${STORE_ICO}</button>`;
+  const head = esc(st.name || 'স্টোর') + ico;
+  const plan0 = { dl, bigPid, dcs };
+  if (!sto) {
+    const dA = addrVal(c.dAddr), hasDA = !!(c.dAddr && (typeof c.dAddr !== 'object' || BD_UPA[c.dAddr.d]));
+    crDlg(head, body + `<p class="mut">${hasDA ? 'সেভ করা ঠিকানা বসানো হয়েছে, চাইলে বদলাতে পারবেন।' : 'আগে ডেলিভারি ঠিকানা দিন।'}</p>` + addrFormHTML(dA), 'কনফার্ম', async (v, setMsg) => {
+      const blank = !v.d && !v.u && !String(v.r || '').trim();
+      const err = blank ? 'আগে ডেলিভারি ঠিকানা দিন।' : addrErr(v);
+      if (err) { setMsg(err); return false; }
+      const addr = addrText({ d: v.d, u: v.u, r: String(v.r).trim() });
+      $('#dlg').close();
+      spPinAsk(todo, { ...plan0, addr }, total);
+      return false;
+    }, pre);
+    return;
+  }
+  /* স্টোর মোড: ঠিকানা লাগবে না; স্টোরের ঠিকানা নামের নিচে ছোট করে */
+  const up = await ordMyUp();
+  const rcs = sto.rc === 'u' && up ? 'u' : 's';
+  const sAddr = st.addr ? `<p class="mut" style="margin:-6px 0 10px;font-size:11px">${esc(st.addr)}</p>` : '';
+  const html = `<p class="mut" style="margin:12px 0 6px">ডেলিভারির ধরন</p>`
+    + `<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="radio" name="rc" value="s" ${rcs === 's' ? 'checked' : ''} onchange="ordRcToggle(this.value)" style="width:auto">নিজে বুঝে নিন</label>`
+    + `<label style="display:flex;gap:8px;align-items:center;margin:6px 0;${up ? '' : 'opacity:.5'}"><input type="radio" name="rc" value="u" ${rcs === 'u' ? 'checked' : ''} ${up ? '' : 'disabled'} onchange="ordRcToggle(this.value)" style="width:auto">আপলাইন বুঝে নিবে</label>`
+    + (up
+      ? `<div id="rcuBox" ${rcs === 'u' ? '' : 'hidden'}><label>ইউজার আইডি<input name="rcu" value="${esc(sto.rcUsr || '')}" autocomplete="off" placeholder="ইউজার আইডি"></label><p class="mut">যার আইডি দেবেন সে পণ্য বুঝে নেবে।</p></div>`
+      : `<p class="mut">আপনার কোনো আপলাইন নেই, তাই এই অপশন বন্ধ।</p>`);
+  crDlg(head, sAddr + body + html, 'কনফার্ম', async (v, setMsg) => {
+    const rc = v.rc === 'u' ? 'u' : 's';
+    let rcUsr = '';
+    if (rc === 'u') {
+      const raw = crNormId(v.rcu);
+      if (!raw) { setMsg('ইউজার আইডি দিন।'); return false; }
+      const cid = await afResolveUid(raw);
+      if (!cid) { setMsg('এই ইউজার আইডি পাওয়া যায়নি।'); return false; }
+      rcUsr = raw;
+    }
+    const addr = ordStoreText(rc, rcUsr);
+    $('#dlg').close();
+    spPinAsk(todo, { ...plan0, addr }, total);
+    return false;
+  }, pre);
 }
 const crDirect = {
   async creditSetPin({ pin, oldPin }) {
@@ -6754,6 +6955,12 @@ const A = {
   opBack: async () => { view = { t: 'cr' }; crSt = { loaded: false }; render(); scrollTo(0, 0); await crReload(); },
   ecS: () => { A.x(); if (!ecAccess()) return; ORD_T = 'pending'; ORD_N = {}; view = { t: 'ecS' }; render(); scrollTo(0, 0); },
   ecBack: () => { view = null; render(); scrollTo(0, 0); },
+  ecsTab: id => { ECS_T = id; render(); },
+  sodSub: id => { SOD_SUB = id; if (id == 'i') { SOD_SSET_L = null; sodLoadIncome(); } if (id == 'd') { SOD_POOL = null; sodLoadPool(); } render(); },
+  sodTab: id => { SOD_T = id; render(); },
+  sodDet: id => sodDetOpen(id),
+  sodBack: () => { view = { t: 'ecS' }; render(); scrollTo(0, 0); },
+  sodTake: () => sodTakeDlg(),
   ecT: id => { view = { t: 'ecT', id }; render(); scrollTo(0, 0); },
   dAddrEdit: () => dAddrDlg(),
   afOpen: () => { AF = { st: 'idle' }; view = { t: 'af' }; render(); scrollTo(0, 0); afLoadScreen(); },
@@ -6818,6 +7025,8 @@ const A = {
   ecOrderWin: id => orderFlow([id], false),
   ordStoreMode: () => ordDlg({ rc: 's', rcId: '', rcUsr: '' }, ''),
   ordAddrMode: () => ordDlg(null, ''),
+  spStoreMode: () => spOrdDlg({ rc: 's' }, ''),
+  spAddrMode: () => spOrdDlg(null, ''),
   buyMore: id => { BUY_MORE[id] = !BUY_MORE[id]; render(); },
   ppBack: () => { view = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { } render(); scrollTo(0, 0); },
   ppShare: id => ppShare(id),
